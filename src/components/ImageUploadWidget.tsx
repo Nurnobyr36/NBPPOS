@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { uploadToImgBB, isValidImageUrl } from '../services/imgbb';
 import { getShopSettings } from '../services/storage';
+import { ProductThumbnail } from './ProductThumbnail';
 
 interface ImageUploadWidgetProps {
   value?: string;
@@ -57,8 +58,9 @@ export const ImageUploadWidget: React.FC<ImageUploadWidgetProps> = ({
         setUploadProgress(percent);
       });
 
-      if (result.success && result.url) {
-        onChange(result.url);
+      if (result.success && (result.thumbUrl || result.url)) {
+        const bestUrl = result.thumbUrl || result.url || '';
+        onChange(bestUrl);
         setStatusMessage({
           type: 'success',
           text: result.error ? result.error : 'ছবি ImgBB তে সফলভাবে আপলোড হয়েছে!',
@@ -126,15 +128,11 @@ export const ImageUploadWidget: React.FC<ImageUploadWidgetProps> = ({
         {value ? (
           <div className="flex items-center gap-3 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg mb-3 shadow-xs">
             <div className="relative w-16 h-16 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-700 shrink-0 border border-slate-200 dark:border-slate-600">
-              <img
+              <ProductThumbnail
                 src={value}
                 alt="Product Preview"
-                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src =
-                    'https://placehold.co/100x100?text=Invalid+Image';
-                }}
+                fallbackIconClassName="w-6 h-6 text-slate-400"
               />
             </div>
             <div className="flex-1 min-w-0">

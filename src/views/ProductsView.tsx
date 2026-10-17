@@ -23,6 +23,7 @@ import { deleteProduct, updateProduct } from '../services/storage';
 import { syncProductToFirestore } from '../services/firebase';
 import { useAuth } from '../context/AuthContext';
 import { ProductEditModal } from '../components/ProductEditModal';
+import { ProductThumbnail } from '../components/ProductThumbnail';
 
 interface ProductsViewProps {
   products?: Product[];
@@ -394,20 +395,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 >
                   {/* Product Image & Overlays */}
                   <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800/80 mb-3 flex items-center justify-center">
-                    {p.imageUrl ? (
-                      <img
-                        src={p.imageUrl}
-                        alt={p.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src =
-                            'https://placehold.co/240x180?text=No+Img';
-                        }}
-                      />
-                    ) : (
-                      <Package className="w-10 h-10 text-slate-300 dark:text-slate-600" />
-                    )}
+                    <ProductThumbnail
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      fallbackIconClassName="w-10 h-10 text-slate-300 dark:text-slate-600"
+                    />
 
                     {/* Status Badge (Top-Left) */}
                     <span
@@ -604,20 +597,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       {/* Image Thumbnail */}
                       <td className="py-2.5 px-3.5">
                         <div className="w-11 h-11 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center">
-                          {p.imageUrl ? (
-                            <img
-                              src={p.imageUrl}
-                              alt={p.name}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src =
-                                  'https://placehold.co/100x100?text=No+Img';
-                              }}
-                            />
-                          ) : (
-                            <Package className="w-5 h-5 text-slate-400" />
-                          )}
+                          <ProductThumbnail
+                            src={p.imageUrl}
+                            alt={p.name}
+                            className="w-full h-full object-cover"
+                            fallbackIconClassName="w-5 h-5 text-slate-400"
+                          />
                         </div>
                       </td>
 

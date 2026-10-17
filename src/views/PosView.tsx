@@ -26,6 +26,7 @@ import { Product, Customer, Sale, SaleItem, Language } from '../types';
 import { formatMoney, generateInvoiceNo, translations } from '../utils/formatters';
 import { createSale, addCustomer } from '../services/storage';
 import { useAuth } from '../context/AuthContext';
+import { ProductThumbnail } from '../components/ProductThumbnail';
 
 interface PosViewProps {
   products?: Product[];
@@ -486,20 +487,12 @@ export const PosView: React.FC<PosViewProps> = ({
                 >
                   {/* Image Container with Floating Badges */}
                   <div className="w-full aspect-[4/3] rounded-xl bg-slate-100 dark:bg-slate-700/60 overflow-hidden mb-2.5 relative flex items-center justify-center">
-                    {p.imageUrl ? (
-                      <img
-                        src={p.imageUrl}
-                        alt={p.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src =
-                            'https://placehold.co/240x180?text=No+Img';
-                        }}
-                      />
-                    ) : (
-                      <Package className="w-9 h-9 text-slate-300 dark:text-slate-600" />
-                    )}
+                    <ProductThumbnail
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      fallbackIconClassName="w-9 h-9 text-slate-300 dark:text-slate-600"
+                    />
 
                     {/* Category pill on top-left */}
                     {p.categoryName && (

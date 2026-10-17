@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Product, Sale } from '../types';
 import { formatMoney } from '../utils/formatters';
+import { ProductThumbnail } from './ProductThumbnail';
 import {
   ProfitPeriod,
   ProductProfitItem,
@@ -532,17 +533,13 @@ export const ProfitReportModal: React.FC<ProfitReportModalProps> = ({
                         <div className="w-7 h-7 rounded-lg bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-bold text-xs flex items-center justify-center shrink-0">
                           {index + 1}
                         </div>
-                        {item.imageUrl ? (
-                          <img
+                        <div className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
+                          <ProductThumbnail
                             src={item.imageUrl}
                             alt={item.productName}
-                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                            fallbackIconClassName="w-5 h-5 text-slate-400"
                           />
-                        ) : (
-                          <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
-                            <Package className="w-5 h-5" />
-                          </div>
-                        )}
+                        </div>
                         <div className="min-w-0 pr-2">
                           <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                             {item.productName}

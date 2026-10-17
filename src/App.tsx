@@ -68,7 +68,14 @@ export function App() {
 
   // App settings & theme
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    return localStorage.getItem('smartshop_dark_mode') === 'true';
+    const saved = localStorage.getItem('smartshop_dark_mode');
+    if (saved !== null) {
+      return saved === 'true';
+    }
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return true;
   });
   const [lang, setLang] = useState<Language>(() => {
     return (localStorage.getItem('smartshop_lang') as Language) || 'bn';
