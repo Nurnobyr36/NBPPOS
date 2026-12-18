@@ -118,10 +118,10 @@ export const Topbar: React.FC<TopbarProps> = ({
   return (
     <header
       id="app-topbar"
-      className="no-print h-16 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 border-b border-emerald-800/80 text-emerald-50 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30 shadow-md transition-colors duration-200"
+      className="no-print h-16 w-full min-w-0 shrink-0 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 border-b border-emerald-800/80 text-emerald-50 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-30 shadow-md transition-colors duration-200"
     >
       {/* Left: Mobile Drawer / Desktop Collapse Toggle & Search */}
-      <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-lg">
+      <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0 max-w-2xl">
         <button
           type="button"
           id="topbar-menu-toggle-btn"
@@ -294,11 +294,8 @@ export const Topbar: React.FC<TopbarProps> = ({
           ) : (
             <Cloud className="w-3.5 h-3.5 text-emerald-300/70" />
           )}
-          <span className="text-[11px] font-medium hidden xs:inline sm:inline">
+          <span className="text-[11px] font-medium hidden sm:inline">
             {cloudStatus === 'connected' ? (lang === 'bn' ? 'লাইভ সিঙ্ক' : 'Live Sync') : (lang === 'bn' ? 'অফলাইন' : 'Offline')}
-          </span>
-          <span className="text-[10px] text-emerald-300 font-bold sm:hidden">
-            {cloudStatus === 'connected' ? 'লাইভ' : 'অফলাইন'}
           </span>
         </button>
 
@@ -361,13 +358,13 @@ export const Topbar: React.FC<TopbarProps> = ({
               {sellerName.charAt(0)}
             </div>
           )}
-          <span className="max-w-[75px] sm:max-w-[110px] truncate font-bold flex items-center gap-1">
+          <span className="hidden md:inline max-w-[120px] truncate font-bold flex items-center gap-1">
             {sellerName}
             {userProfile?.role === 'super_admin' && (
               <Crown className="w-3 h-3 text-amber-400 shrink-0" />
             )}
           </span>
-          <span className="hidden sm:inline text-[10px] text-emerald-300 font-normal">
+          <span className="hidden lg:inline text-[10px] text-emerald-300 font-normal">
             {userProfile?.role === 'super_admin' ? '(সুপার এডমিন)' : (userProfile?.role === 'admin' || userProfile?.staffCode) ? '(এডমিন)' : '(বিক্রেতা)'}
           </span>
         </button>

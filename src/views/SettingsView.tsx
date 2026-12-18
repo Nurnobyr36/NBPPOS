@@ -139,7 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-12">
+    <div className="w-full max-w-5xl mx-auto space-y-6 pb-12">
       {/* Title */}
       <div className="flex items-center justify-between">
         <div>

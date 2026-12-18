@@ -388,12 +388,12 @@ export const PosView: React.FC<PosViewProps> = ({
   }
 
   return (
-    <div className="flex-1 min-h-0 h-full flex flex-col lg:flex-row gap-3.5 lg:gap-4 overflow-y-auto lg:overflow-hidden">
+    <div className="flex-1 min-h-0 w-full h-full flex flex-col lg:flex-row gap-3 lg:gap-4 overflow-y-auto lg:overflow-hidden">
       {/* LEFT: Product Catalog & Scanner */}
-      <div className="flex-1 flex flex-col min-w-0 h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-[380px] lg:min-h-0 lg:h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-2xs overflow-hidden">
         {/* Search Bar with Barcode Scanner Indicator */}
-        <div className="flex items-center gap-2 mb-3">
-          <div className="relative flex-1">
+        <div className="flex items-center gap-2 mb-3 shrink-0">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               ref={barcodeInputRef}
@@ -402,10 +402,10 @@ export const PosView: React.FC<PosViewProps> = ({
               onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={handleBarcodeSubmit}
               placeholder="🔍 বারকোড স্ক্যান করুন বা পণ্যের নাম / SKU দিয়ে খুঁজুন..."
-              className="w-full text-xs pl-9 pr-24 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:text-slate-100"
+              className="w-full text-xs pl-9 pr-9 sm:pr-24 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:text-slate-100"
             />
             <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 rounded font-mono flex items-center gap-1">
-              <Barcode className="w-3 h-3" /> স্ক্যানার
+              <Barcode className="w-3 h-3" /> <span className="hidden sm:inline">স্ক্যানার</span>
             </span>
           </div>
           {onOpenProductForm && (
@@ -482,7 +482,7 @@ export const PosView: React.FC<PosViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5 p-1">
+          <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] xl:grid-cols-[repeat(auto-fill,minmax(185px,1fr))] content-start auto-rows-max gap-2.5 sm:gap-3.5 p-1">
             {filteredProducts.map((p) => {
               const isOutOfStock = (p.currentStock || 0) <= 0;
               const isLowStock = !isOutOfStock && (p.currentStock || 0) <= (p.minStock || 5);
@@ -590,7 +590,7 @@ export const PosView: React.FC<PosViewProps> = ({
       </div>
 
       {/* RIGHT: Live POS Cart & Checkout Panel */}
-      <div className="w-full lg:w-96 flex flex-col h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-sm shrink-0 overflow-hidden">
+      <div className="w-full lg:w-[clamp(320px,28vw,430px)] flex flex-col min-h-[340px] lg:min-h-0 lg:h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-sm shrink-0 overflow-hidden">
         {/* Active Cashier Row */}
         <div className="px-3.5 py-2 border-b border-emerald-900/20 dark:border-emerald-950/40 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between text-xs rounded-t-2xl">
           <div className="flex items-center gap-1.5 min-w-0">

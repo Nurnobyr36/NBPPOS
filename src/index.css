@@ -18,6 +18,7 @@
   }
   /* Ensure parent layout wrappers do not constrain or clip print page */
   div.h-screen,
+  div.h-\[100dvh\],
   div.overflow-hidden,
   div.overflow-y-auto {
     height: auto !important;

@@ -384,7 +384,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] xl:grid-cols-[repeat(auto-fill,minmax(205px,1fr))] gap-3.5 sm:gap-4">
             {filtered.map((p) => {
               const isOut = (p.currentStock || 0) <= 0;
               const isLow = !isOut && (p.currentStock || 0) <= (p.minStock || 5);

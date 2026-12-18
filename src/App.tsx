@@ -563,7 +563,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-100/90 dark:bg-[#071311] text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden">
+    <div className="flex h-[100dvh] w-full bg-slate-100/90 dark:bg-[#071311] text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden">
       {/* Sidebar Navigation */}
       <Sidebar
         currentTab={activeTab}
@@ -638,13 +638,13 @@ export function App() {
 
         {/* Content Area */}
         <main
-          className={`flex-1 ${
+          className={`flex-1 min-w-0 w-full ${
             activeTab === 'pos'
               ? 'p-2 sm:p-3 lg:p-3.5 overflow-hidden flex flex-col min-h-0 h-full'
-              : 'overflow-y-auto p-3 sm:p-5 lg:p-6'
+              : 'overflow-y-auto p-2.5 sm:p-4 lg:p-5'
           }`}
         >
-          <div className={activeTab === 'pos' ? 'h-full flex flex-col min-h-0' : 'max-w-7xl mx-auto w-full'}>
+          <div className={activeTab === 'pos' ? 'h-full w-full flex flex-col min-h-0 min-w-0' : 'w-full min-w-0'}>
           {activeTab === 'dashboard' && (
             <DashboardView
               products={products}
