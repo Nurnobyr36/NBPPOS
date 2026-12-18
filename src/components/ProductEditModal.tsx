@@ -15,7 +15,6 @@ import {
 import { Product, Supplier, Language } from '../types';
 import { formatMoney, generateBarcode, generateSku, translations } from '../utils/formatters';
 import { updateProduct } from '../services/storage';
-import { syncProductToFirestore } from '../services/firebase';
 import { ImageUploadWidget } from './ImageUploadWidget';
 import { useAuth } from '../context/AuthContext';
 
@@ -140,12 +139,6 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
       const updated = updateProduct(product.id, updates);
       if (updated) {
-        // Direct async sync to Firestore backend
-        try {
-          await syncProductToFirestore(updated);
-        } catch (syncErr) {
-          console.warn('Firestore direct update warning:', syncErr);
-        }
         setSuccessToast(true);
         setTimeout(() => {
           onSaved(updated);

@@ -5,19 +5,20 @@
       "description": "Inventory product item",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "sku": { "type": "string" },
-        "barcode": { "type": "string" },
-        "categoryName": { "type": "string" },
-        "unitName": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "sku": { "type": "string", "maxLength": 80 },
+        "barcode": { "type": "string", "maxLength": 80 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "unitName": { "type": "string", "maxLength": 40 },
         "purchasePrice": { "type": "number" },
         "salePrice": { "type": "number" },
         "currentStock": { "type": "number" },
         "minStock": { "type": "number" },
         "status": { "type": "string", "enum": ["active", "inactive"] },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "salePrice", "currentStock"]
     },
@@ -26,17 +27,24 @@
       "description": "POS checkout transaction",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "invoiceNo": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNo": { "type": "string", "maxLength": 80 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "subtotal": { "type": "number" },
+        "invoiceDiscount": { "type": "number" },
+        "vatTotal": { "type": "number" },
         "total": { "type": "number" },
         "paidAmount": { "type": "number" },
         "dueAmount": { "type": "number" },
-        "status": { "type": "string" },
-        "cashierName": { "type": "string" },
-        "sellerId": { "type": "string" },
-        "sellerName": { "type": "string" },
-        "sellerEmail": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "profit": { "type": "number" },
+        "status": { "type": "string", "enum": ["posted", "returned"] },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "sellerName": { "type": "string", "maxLength": 120 },
+        "sellerEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "invoiceNo", "total"]
     },
@@ -45,54 +53,57 @@
       "description": "Authenticated cashier or sales staff profile",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "email": { "type": "string" },
-        "displayName": { "type": "string" },
-        "photoURL": { "type": "string" },
-        "role": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "cashier", "seller"] },
+        "isDesignatedAdmin": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["uid", "displayName"]
+      "required": ["uid", "displayName", "role"]
     },
     "Purchase": {
       "title": "Purchase",
       "description": "Supplier purchase record",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "purchaseNo": { "type": "string" },
-        "supplierId": { "type": "string" },
-        "supplierName": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNo": { "type": "string", "maxLength": 80 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 160 },
         "total": { "type": "number" },
         "paidAmount": { "type": "number" },
         "dueAmount": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "purchaseNo", "total"]
+      "required": ["id", "invoiceNo", "total"]
     },
     "Customer": {
       "title": "Customer",
-      "description": "Customer details and balance",
+      "description": "Customer details and due balance",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "phone": { "type": "string" },
-        "totalDue": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "totalPurchase": { "type": "number" },
+        "currentDue": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name"]
     },
     "Supplier": {
       "title": "Supplier",
-      "description": "Vendor details and balance",
+      "description": "Vendor details and payable balance",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "phone": { "type": "string" },
-        "totalPayable": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "totalPurchase": { "type": "number" },
+        "currentDue": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name"]
     },
@@ -101,13 +112,13 @@
       "description": "Stock adjustment and ledger tracking",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "productId": { "type": "string" },
-        "productName": { "type": "string" },
-        "type": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["sale", "purchase", "adjustment", "return"] },
         "qtyChange": { "type": "number" },
         "resultingStock": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "productId", "type", "qtyChange"]
     },
@@ -116,29 +127,32 @@
       "description": "Shop settings and currency",
       "type": "object",
       "properties": {
-        "shopName": { "type": "string" },
-        "phone": { "type": "string" },
-        "currencySymbol": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "shopName": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "currencySymbol": { "type": "string", "maxLength": 10 },
+        "defaultVatRate": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["shopName"]
     },
     "StaffAccount": {
       "title": "StaffAccount",
-      "description": "Cashier and staff PIN account",
+      "description": "Hashed staff PIN and role credentials",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "staffCode": { "type": "string" },
-        "name": { "type": "string" },
-        "pin": { "type": "string" },
-        "role": { "type": "string" },
-        "phone": { "type": "string" },
-        "status": { "type": "string" },
-        "createdByEmail": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "pinHash": { "type": "string", "maxLength": 128 },
+        "pinSalt": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "enum": ["admin", "cashier", "seller"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "lastLoginAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "staffCode", "name", "pin"]
+      "required": ["id", "staffCode", "name", "role", "status"]
     }
   },
   "firestore": {
@@ -172,11 +186,11 @@
     },
     "/users/{userId}": {
       "schema": "User",
-      "description": "User profiles and sellers"
+      "description": "User profiles and RBAC roles"
     },
     "/staff_accounts/{staffId}": {
       "schema": "StaffAccount",
-      "description": "Staff cashier credentials"
+      "description": "Staff cashier accounts with hashed PINs"
     }
   }
 }

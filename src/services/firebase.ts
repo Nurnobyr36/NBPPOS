@@ -5,13 +5,16 @@ import {
   getFirestore,
   memoryLocalCache,
   doc,
-  getDoc,
+  getDocFromServer,
   collection,
   onSnapshot,
   setDoc,
   deleteDoc,
   getDocs,
-  writeBatch,
+  query,
+  limit,
+  orderBy,
+  runTransaction,
   enableNetwork,
   setLogLevel,
 } from 'firebase/firestore';
@@ -49,19 +52,26 @@ function initFirestoreInstance() {
 export const db = initFirestoreInstance();
 export const auth = getAuth(app);
 
-// Helper to remove undefined fields recursively so Firestore setDoc never throws unsupported field value error
+// Helper to recursively strip undefined properties without converting them into null
 export function sanitizeDocData<T>(obj: T): T {
   if (obj === null || obj === undefined) {
     return obj;
   }
-  try {
-    return JSON.parse(
-      JSON.stringify(obj, (_, value) => (value === undefined ? null : value))
-    );
-  } catch (err) {
-    console.warn('sanitizeDocData error:', err);
-    return obj;
+  if (Array.isArray(obj)) {
+    return obj
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeDocData(item)) as unknown as T;
   }
+  if (typeof obj === 'object') {
+    const clean: Record<string, any> = {};
+    Object.entries(obj as Record<string, any>).forEach(([key, value]) => {
+      if (value !== undefined) {
+        clean[key] = sanitizeDocData(value);
+      }
+    });
+    return clean as T;
+  }
+  return obj;
 }
 
 export enum OperationType {
@@ -125,42 +135,46 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   }
 }
 
-// Test cloud connection
+// Test cloud connection using live server read (called only when signed in)
 export async function testConnection(): Promise<boolean> {
+  if (!auth.currentUser) {
+    return false;
+  }
   try {
-    // Check connection with getDoc, which respects cache and online channel without throwing fatal offline aborts
-    await getDoc(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error: unknown) {
     const errObj = error as { code?: string; message?: string };
+    const msg = errObj?.message || '';
     if (
       errObj?.code === 'unavailable' ||
-      errObj?.message?.includes('the client is offline') ||
-      errObj?.message?.includes('unavailable') ||
-      errObj?.message?.includes('Could not reach Cloud Firestore backend')
+      errObj?.code === 'permission-denied' ||
+      msg.includes('the client is offline') ||
+      msg.includes('unavailable') ||
+      msg.includes('Could not reach Cloud Firestore backend')
     ) {
-      console.warn('Firestore backend currently in offline mode or connecting...');
       return false;
     }
-    // If doc doesn't exist or other response returned from server, server was reached
     return true;
   }
 }
 
 // ---------------- FIRESTORE REAL-TIME SYNC HELPERS ----------------
 
+const QUERY_DOC_LIMIT = 500;
+
 export function subscribeToProducts(
   onUpdate: (products: Product[]) => void,
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'products'),
+    query(collection(db, 'products'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as Product);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'products');
+      console.warn('subscribeToProducts notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -171,13 +185,13 @@ export function subscribeToSales(
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'sales'),
+    query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as Sale);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'sales');
+      console.warn('subscribeToSales notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -188,13 +202,13 @@ export function subscribeToPurchases(
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'purchases'),
+    query(collection(db, 'purchases'), orderBy('createdAt', 'desc'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as Purchase);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'purchases');
+      console.warn('subscribeToPurchases notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -205,13 +219,13 @@ export function subscribeToCustomers(
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'customers'),
+    query(collection(db, 'customers'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as Customer);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'customers');
+      console.warn('subscribeToCustomers notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -222,13 +236,13 @@ export function subscribeToSuppliers(
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'suppliers'),
+    query(collection(db, 'suppliers'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as Supplier);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'suppliers');
+      console.warn('subscribeToSuppliers notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -239,13 +253,13 @@ export function subscribeToStockMovements(
   onError?: (err: any) => void
 ) {
   return onSnapshot(
-    collection(db, 'stockMovements'),
+    query(collection(db, 'stockMovements'), orderBy('createdAt', 'desc'), limit(QUERY_DOC_LIMIT)),
     (snapshot) => {
       const items = snapshot.docs.map((d) => d.data() as StockMovement);
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'stockMovements');
+      console.warn('subscribeToStockMovements notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -263,7 +277,7 @@ export function subscribeToShopSettings(
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, 'shopSettings/default');
+      console.warn('subscribeToShopSettings notice:', error?.message || error);
       onError?.(error);
     }
   );
@@ -349,12 +363,11 @@ export async function syncShopSettingsToFirestore(settings: ShopSettings): Promi
   }
 }
 
-// ---------------- ATOMIC BATCH REAL-TIME SYNC HELPERS ----------------
+// ---------------- ATOMIC TRANSACTIONAL MULTI-DEVICE SYNC HELPERS ----------------
 
 /**
- * Atomically commits a sale, all associated product stock deductions,
- * stock movement logs, and customer ledger updates to Firestore in a single network transaction.
- * Guarantees all connected mobiles receive the sale & stock update in the exact same snapshot.
+ * Atomically commits a sale, delta-adjusted product stock deductions,
+ * stock movement logs, and delta-adjusted customer balances in a Firestore transaction.
  */
 export async function syncSaleAndStockBatchToFirestore(
   sale: Sale,
@@ -363,39 +376,78 @@ export async function syncSaleAndStockBatchToFirestore(
   updatedCustomer?: Customer
 ): Promise<void> {
   try {
-    const batch = writeBatch(db);
+    const qtyByProd = new Map<string, number>();
+    (sale.items || []).forEach((it) => {
+      qtyByProd.set(it.productId, (qtyByProd.get(it.productId) || 0) + (Number(it.qty) || 0));
+    });
 
-    // 1. Add/Update Sale document
-    const saleRef = doc(db, 'sales', sale.id);
-    batch.set(saleRef, sanitizeDocData(sale), { merge: true });
-
-    // 2. Update each affected product stock
-    updatedProducts.forEach((prod) => {
-      const prodRef = doc(db, 'products', prod.id);
-      batch.set(
-        prodRef,
-        sanitizeDocData({
-          ...prod,
-          updatedAt: new Date().toISOString(),
-        }),
-        { merge: true }
+    await runTransaction(db, async (tx) => {
+      const prodSnaps = await Promise.all(
+        updatedProducts.map((prod) => tx.get(doc(db, 'products', prod.id)))
       );
+      const custRef = updatedCustomer ? doc(db, 'customers', updatedCustomer.id) : null;
+      const custSnap = custRef ? await tx.get(custRef) : null;
+
+      const nowIso = new Date().toISOString();
+      const resultingStockByProd = new Map<string, number>();
+
+      // Write sale
+      tx.set(doc(db, 'sales', sale.id), sanitizeDocData(sale), { merge: true });
+
+      // Apply transactional stock deltas
+      updatedProducts.forEach((prod, idx) => {
+        const snap = prodSnaps[idx];
+        const qtySold = qtyByProd.get(prod.id) || 0;
+        const baseStock = snap.exists()
+          ? Number(snap.data()?.currentStock) || 0
+          : (Number(prod.currentStock) || 0) + qtySold;
+        const nextStock = Math.max(0, baseStock - qtySold);
+        resultingStockByProd.set(prod.id, nextStock);
+
+        tx.set(
+          doc(db, 'products', prod.id),
+          sanitizeDocData({
+            ...prod,
+            currentStock: nextStock,
+            updatedAt: nowIso,
+          }),
+          { merge: true }
+        );
+      });
+
+      // Write movements with server-consistent resultingStock
+      stockMovements.forEach((mov) => {
+        const serverStock = resultingStockByProd.get(mov.productId);
+        tx.set(
+          doc(db, 'stockMovements', mov.id),
+          sanitizeDocData({
+            ...mov,
+            resultingStock: serverStock !== undefined ? serverStock : mov.resultingStock,
+          }),
+          { merge: true }
+        );
+      });
+
+      // Apply transactional customer delta
+      if (updatedCustomer && custRef) {
+        const nextTotalPurchase = custSnap?.exists()
+          ? (Number(custSnap.data()?.totalPurchase) || 0) + (sale.total || 0)
+          : updatedCustomer.totalPurchase;
+        const nextDue = custSnap?.exists()
+          ? Math.max(0, (Number(custSnap.data()?.currentDue) || 0) + (sale.dueAmount || 0))
+          : updatedCustomer.currentDue;
+
+        tx.set(
+          custRef,
+          sanitizeDocData({
+            ...updatedCustomer,
+            totalPurchase: nextTotalPurchase,
+            currentDue: nextDue,
+          }),
+          { merge: true }
+        );
+      }
     });
-
-    // 3. Log stock movements
-    stockMovements.forEach((mov) => {
-      const movRef = doc(db, 'stockMovements', mov.id);
-      batch.set(movRef, sanitizeDocData(mov), { merge: true });
-    });
-
-    // 4. Update customer balance if applicable
-    if (updatedCustomer) {
-      const custRef = doc(db, 'customers', updatedCustomer.id);
-      batch.set(custRef, sanitizeDocData(updatedCustomer), { merge: true });
-    }
-
-    // Commit atomically in a single payload
-    await batch.commit();
   } catch (err) {
     console.error('Error in syncSaleAndStockBatchToFirestore:', err);
     handleFirestoreError(err, OperationType.WRITE, `sales_batch/${sale.id}`);
@@ -404,29 +456,41 @@ export async function syncSaleAndStockBatchToFirestore(
 }
 
 /**
- * Atomically commits a manual stock adjustment and its audit movement log to Firestore.
+ * Atomically commits a manual stock adjustment using transactional delta math.
  */
 export async function syncStockAdjustmentBatchToFirestore(
   product: Product,
   movement: StockMovement
 ): Promise<void> {
   try {
-    const batch = writeBatch(db);
+    await runTransaction(db, async (tx) => {
+      const prodRef = doc(db, 'products', product.id);
+      const prodSnap = await tx.get(prodRef);
 
-    const prodRef = doc(db, 'products', product.id);
-    batch.set(
-      prodRef,
-      sanitizeDocData({
-        ...product,
-        updatedAt: new Date().toISOString(),
-      }),
-      { merge: true }
-    );
+      const baseStock = prodSnap.exists()
+        ? Number(prodSnap.data()?.currentStock) || 0
+        : Math.max(0, (Number(product.currentStock) || 0) - movement.qtyChange);
+      const nextStock = Math.max(0, baseStock + movement.qtyChange);
 
-    const movRef = doc(db, 'stockMovements', movement.id);
-    batch.set(movRef, sanitizeDocData(movement), { merge: true });
+      tx.set(
+        prodRef,
+        sanitizeDocData({
+          ...product,
+          currentStock: nextStock,
+          updatedAt: new Date().toISOString(),
+        }),
+        { merge: true }
+      );
 
-    await batch.commit();
+      tx.set(
+        doc(db, 'stockMovements', movement.id),
+        sanitizeDocData({
+          ...movement,
+          resultingStock: nextStock,
+        }),
+        { merge: true }
+      );
+    });
   } catch (err) {
     console.error('Error in syncStockAdjustmentBatchToFirestore:', err);
     handleFirestoreError(err, OperationType.WRITE, `stock_adjust_batch/${product.id}`);
@@ -435,7 +499,7 @@ export async function syncStockAdjustmentBatchToFirestore(
 }
 
 /**
- * Atomically commits a purchase invoice, increased product stocks, movements, and supplier updates.
+ * Atomically commits a purchase invoice, delta-increased product stocks, movements, and supplier balance.
  */
 export async function syncPurchaseAndStockBatchToFirestore(
   purchase: Purchase,
@@ -444,34 +508,74 @@ export async function syncPurchaseAndStockBatchToFirestore(
   updatedSupplier?: Supplier
 ): Promise<void> {
   try {
-    const batch = writeBatch(db);
+    const qtyByProd = new Map<string, number>();
+    (purchase.items || []).forEach((it) => {
+      qtyByProd.set(it.productId, (qtyByProd.get(it.productId) || 0) + (Number(it.qty) || 0));
+    });
 
-    const purRef = doc(db, 'purchases', purchase.id);
-    batch.set(purRef, sanitizeDocData(purchase), { merge: true });
-
-    updatedProducts.forEach((prod) => {
-      const prodRef = doc(db, 'products', prod.id);
-      batch.set(
-        prodRef,
-        sanitizeDocData({
-          ...prod,
-          updatedAt: new Date().toISOString(),
-        }),
-        { merge: true }
+    await runTransaction(db, async (tx) => {
+      const prodSnaps = await Promise.all(
+        updatedProducts.map((prod) => tx.get(doc(db, 'products', prod.id)))
       );
+      const supRef = updatedSupplier ? doc(db, 'suppliers', updatedSupplier.id) : null;
+      const supSnap = supRef ? await tx.get(supRef) : null;
+
+      const nowIso = new Date().toISOString();
+      const resultingStockByProd = new Map<string, number>();
+
+      tx.set(doc(db, 'purchases', purchase.id), sanitizeDocData(purchase), { merge: true });
+
+      updatedProducts.forEach((prod, idx) => {
+        const snap = prodSnaps[idx];
+        const qtyAdded = qtyByProd.get(prod.id) || 0;
+        const baseStock = snap.exists()
+          ? Number(snap.data()?.currentStock) || 0
+          : Math.max(0, (Number(prod.currentStock) || 0) - qtyAdded);
+        const nextStock = Math.max(0, baseStock + qtyAdded);
+        resultingStockByProd.set(prod.id, nextStock);
+
+        tx.set(
+          doc(db, 'products', prod.id),
+          sanitizeDocData({
+            ...prod,
+            currentStock: nextStock,
+            updatedAt: nowIso,
+          }),
+          { merge: true }
+        );
+      });
+
+      stockMovements.forEach((mov) => {
+        const serverStock = resultingStockByProd.get(mov.productId);
+        tx.set(
+          doc(db, 'stockMovements', mov.id),
+          sanitizeDocData({
+            ...mov,
+            resultingStock: serverStock !== undefined ? serverStock : mov.resultingStock,
+          }),
+          { merge: true }
+        );
+      });
+
+      if (updatedSupplier && supRef) {
+        const nextTotalPurchase = supSnap?.exists()
+          ? (Number(supSnap.data()?.totalPurchase) || 0) + (purchase.total || 0)
+          : updatedSupplier.totalPurchase;
+        const nextDue = supSnap?.exists()
+          ? Math.max(0, (Number(supSnap.data()?.currentDue) || 0) + (purchase.dueAmount || 0))
+          : updatedSupplier.currentDue;
+
+        tx.set(
+          supRef,
+          sanitizeDocData({
+            ...updatedSupplier,
+            totalPurchase: nextTotalPurchase,
+            currentDue: nextDue,
+          }),
+          { merge: true }
+        );
+      }
     });
-
-    stockMovements.forEach((mov) => {
-      const movRef = doc(db, 'stockMovements', mov.id);
-      batch.set(movRef, sanitizeDocData(mov), { merge: true });
-    });
-
-    if (updatedSupplier) {
-      const supRef = doc(db, 'suppliers', updatedSupplier.id);
-      batch.set(supRef, sanitizeDocData(updatedSupplier), { merge: true });
-    }
-
-    await batch.commit();
   } catch (err) {
     console.error('Error in syncPurchaseAndStockBatchToFirestore:', err);
     handleFirestoreError(err, OperationType.WRITE, `purchase_batch/${purchase.id}`);
@@ -479,9 +583,213 @@ export async function syncPurchaseAndStockBatchToFirestore(
   }
 }
 
+export async function collectCustomerDueTransaction(
+  customerId: string,
+  amount: number,
+  fallbackCustomer: Customer
+): Promise<void> {
+  try {
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'customers', customerId);
+      const snap = await tx.get(ref);
+      const baseDue = snap.exists()
+        ? Number(snap.data()?.currentDue) || 0
+        : (Number(fallbackCustomer.currentDue) || 0) + amount;
+      tx.set(
+        ref,
+        sanitizeDocData({
+          ...fallbackCustomer,
+          currentDue: Math.max(0, baseDue - amount),
+        }),
+        { merge: true }
+      );
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `customers/${customerId}`);
+  }
+}
+
+export async function paySupplierDueTransaction(
+  supplierId: string,
+  amount: number,
+  fallbackSupplier: Supplier
+): Promise<void> {
+  try {
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'suppliers', supplierId);
+      const snap = await tx.get(ref);
+      const baseDue = snap.exists()
+        ? Number(snap.data()?.currentDue) || 0
+        : (Number(fallbackSupplier.currentDue) || 0) + amount;
+      tx.set(
+        ref,
+        sanitizeDocData({
+          ...fallbackSupplier,
+          currentDue: Math.max(0, baseDue - amount),
+        }),
+        { merge: true }
+      );
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `suppliers/${supplierId}`);
+  }
+}
+
+export async function deleteSaleAndRestoreTransaction(
+  targetSale: Sale,
+  restoreStock: boolean,
+  restoredProducts: Array<{ product: Product; qtyRestore: number }>,
+  movements: StockMovement[],
+  customerFallback?: Customer
+): Promise<void> {
+  try {
+    await runTransaction(db, async (tx) => {
+      const prodSnaps = restoreStock
+        ? await Promise.all(restoredProducts.map((r) => tx.get(doc(db, 'products', r.product.id))))
+        : [];
+      const custRef = targetSale.customerId ? doc(db, 'customers', targetSale.customerId) : null;
+      const custSnap = custRef ? await tx.get(custRef) : null;
+
+      const nowIso = new Date().toISOString();
+      const resultingByProd = new Map<string, number>();
+
+      if (restoreStock) {
+        restoredProducts.forEach(({ product, qtyRestore }, idx) => {
+          const snap = prodSnaps[idx];
+          const baseStock = snap?.exists()
+            ? Number(snap.data()?.currentStock) || 0
+            : Math.max(0, (Number(product.currentStock) || 0) - qtyRestore);
+          const nextStock = Math.max(0, baseStock + qtyRestore);
+          resultingByProd.set(product.id, nextStock);
+
+          tx.set(
+            doc(db, 'products', product.id),
+            sanitizeDocData({
+              ...product,
+              currentStock: nextStock,
+              updatedAt: nowIso,
+            }),
+            { merge: true }
+          );
+        });
+      }
+
+      movements.forEach((mov) => {
+        const srvStock = resultingByProd.get(mov.productId);
+        tx.set(
+          doc(db, 'stockMovements', mov.id),
+          sanitizeDocData({
+            ...mov,
+            resultingStock: srvStock !== undefined ? srvStock : mov.resultingStock,
+          }),
+          { merge: true }
+        );
+      });
+
+      if (custRef && customerFallback) {
+        const nextTotalPurchase = custSnap?.exists()
+          ? Math.max(0, (Number(custSnap.data()?.totalPurchase) || 0) - (targetSale.total || 0))
+          : customerFallback.totalPurchase;
+        const nextDue = custSnap?.exists()
+          ? Math.max(0, (Number(custSnap.data()?.currentDue) || 0) - (targetSale.dueAmount || 0))
+          : customerFallback.currentDue;
+
+        tx.set(
+          custRef,
+          sanitizeDocData({
+            ...customerFallback,
+            totalPurchase: nextTotalPurchase,
+            currentDue: nextDue,
+          }),
+          { merge: true }
+        );
+      }
+
+      tx.delete(doc(db, 'sales', targetSale.id));
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `sales/${targetSale.id}`);
+  }
+}
+
+export async function updateSaleDeltaTransaction(
+  updatedSale: Sale,
+  stockDeltas: Array<{ product: Product; qtyDelta: number }>,
+  movements: StockMovement[],
+  customerDeltas: Array<{ customer: Customer; totalDelta: number; dueDelta: number }>
+): Promise<void> {
+  try {
+    await runTransaction(db, async (tx) => {
+      const prodSnaps = await Promise.all(
+        stockDeltas.map((d) => tx.get(doc(db, 'products', d.product.id)))
+      );
+      const custSnaps = await Promise.all(
+        customerDeltas.map((c) => tx.get(doc(db, 'customers', c.customer.id)))
+      );
+
+      const nowIso = new Date().toISOString();
+      const resultingByProd = new Map<string, number>();
+
+      stockDeltas.forEach(({ product, qtyDelta }, idx) => {
+        const snap = prodSnaps[idx];
+        const baseStock = snap.exists()
+          ? Number(snap.data()?.currentStock) || 0
+          : (Number(product.currentStock) || 0) + qtyDelta;
+        const nextStock = Math.max(0, baseStock - qtyDelta);
+        resultingByProd.set(product.id, nextStock);
+
+        tx.set(
+          doc(db, 'products', product.id),
+          sanitizeDocData({
+            ...product,
+            currentStock: nextStock,
+            updatedAt: nowIso,
+          }),
+          { merge: true }
+        );
+      });
+
+      movements.forEach((mov) => {
+        const srvStock = resultingByProd.get(mov.productId);
+        tx.set(
+          doc(db, 'stockMovements', mov.id),
+          sanitizeDocData({
+            ...mov,
+            resultingStock: srvStock !== undefined ? srvStock : mov.resultingStock,
+          }),
+          { merge: true }
+        );
+      });
+
+      customerDeltas.forEach(({ customer, totalDelta, dueDelta }, idx) => {
+        const snap = custSnaps[idx];
+        const nextTotal = snap.exists()
+          ? Math.max(0, (Number(snap.data()?.totalPurchase) || 0) + totalDelta)
+          : customer.totalPurchase;
+        const nextDue = snap.exists()
+          ? Math.max(0, (Number(snap.data()?.currentDue) || 0) + dueDelta)
+          : customer.currentDue;
+
+        tx.set(
+          doc(db, 'customers', customer.id),
+          sanitizeDocData({
+            ...customer,
+            totalPurchase: nextTotal,
+            currentDue: nextDue,
+          }),
+          { merge: true }
+        );
+      });
+
+      tx.set(doc(db, 'sales', updatedSale.id), sanitizeDocData(updatedSale), { merge: true });
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `sales/${updatedSale.id}`);
+  }
+}
+
 /**
  * Re-enables Firestore network connection immediately.
- * Call this when a mobile phone wakes up from sleep or when visibility changes to active.
  */
 export async function reconnectFirestoreNetwork(): Promise<boolean> {
   try {
@@ -494,18 +802,21 @@ export async function reconnectFirestoreNetwork(): Promise<boolean> {
 }
 
 /**
- * Fetches the latest confirmed cloud collections from Firestore server.
+ * Fetches the latest confirmed cloud collections from Firestore server (bounded to recent 500 records).
  */
 export async function fetchLatestCloudData(): Promise<{
   products: Product[];
   sales: Sale[];
   stockMovements: StockMovement[];
 }> {
+  if (!auth.currentUser) {
+    return { products: [], sales: [], stockMovements: [] };
+  }
   try {
     const [prodSnap, saleSnap, movSnap] = await Promise.all([
-      getDocs(collection(db, 'products')),
-      getDocs(collection(db, 'sales')),
-      getDocs(collection(db, 'stockMovements')),
+      getDocs(query(collection(db, 'products'), limit(QUERY_DOC_LIMIT))),
+      getDocs(query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(QUERY_DOC_LIMIT))),
+      getDocs(query(collection(db, 'stockMovements'), orderBy('createdAt', 'desc'), limit(QUERY_DOC_LIMIT))),
     ]);
 
     const products = prodSnap.docs

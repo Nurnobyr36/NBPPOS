@@ -43,6 +43,9 @@ interface TopbarProps {
   cloudStatus?: 'connected' | 'syncing' | 'offline';
   onOpenAuthModal?: () => void;
   onRefreshData?: () => void;
+  currentTab?: string;
+  onToggleCollapseDesktop?: () => void;
+  isDesktopCollapsed?: boolean;
 }
 
 export const Topbar: React.FC<TopbarProps> = ({
@@ -64,6 +67,9 @@ export const Topbar: React.FC<TopbarProps> = ({
   cloudStatus = 'connected',
   onOpenAuthModal,
   onRefreshData,
+  currentTab,
+  onToggleCollapseDesktop,
+  isDesktopCollapsed = false,
 }) => {
   const { sellerName, currentUser, userProfile } = useAuth();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -112,23 +118,30 @@ export const Topbar: React.FC<TopbarProps> = ({
   return (
     <header
       id="app-topbar"
-      className="no-print h-16 bg-emerald-950 text-emerald-50 border-b border-emerald-900/80 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30 shadow-md shadow-emerald-950/30"
+      className="no-print h-16 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 border-b border-emerald-800/80 text-emerald-50 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30 shadow-md transition-colors duration-200"
     >
-      {/* Left: Mobile Menu & Search */}
+      {/* Left: Mobile Drawer / Desktop Collapse Toggle & Search */}
       <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-lg">
         <button
           type="button"
-          id="topbar-mobile-menu-btn"
-          onClick={onToggleMobileMenu}
-          className="lg:hidden p-2 rounded-xl text-emerald-300 hover:text-white hover:bg-emerald-900/60 cursor-pointer transition-colors"
-          aria-label="Open menu"
+          id="topbar-menu-toggle-btn"
+          onClick={() => {
+            if (window.innerWidth < 1024) {
+              onToggleMobileMenu();
+            } else if (onToggleCollapseDesktop) {
+              onToggleCollapseDesktop();
+            }
+          }}
+          className="p-2 rounded-xl text-emerald-200 hover:text-white hover:bg-emerald-800/60 cursor-pointer transition-colors"
+          title="মেনু বা সাইডবার লুকান/দেখান"
+          aria-label="Toggle menu"
         >
           <Menu className="w-5 h-5" />
         </button>
 
         {/* Global Search Bar */}
         <div ref={searchContainerRef} className="relative w-full">
-          <Search className="w-4 h-4 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-emerald-300/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             id="topbar-search-input"
@@ -143,7 +156,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                 ? 'পণ্য, বারকোড বা ইনভয়েস নম্বর দিয়ে খুঁজুন...'
                 : 'Search product, barcode or invoice...'
             }
-            className="w-full text-xs pl-9 pr-8 py-2 bg-emerald-900/60 border border-emerald-800/80 rounded-xl focus:bg-emerald-900 focus:border-emerald-400 focus:outline-none transition-all text-white placeholder:text-emerald-300/60"
+            className="w-full text-xs pl-9 pr-8 py-2 bg-emerald-900/50 border border-emerald-700/60 rounded-xl focus:bg-emerald-900/90 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 text-white placeholder:text-emerald-300/60 transition-all"
           />
           {searchQuery && (
             <button
@@ -153,7 +166,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                 onSearchChange('');
                 setIsSearchOpen(false);
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-emerald-400 hover:text-white cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-emerald-300 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -163,7 +176,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           {isSearchOpen && q && (
             <div
               id="topbar-search-results-dropdown"
-              className="absolute left-0 right-0 top-full mt-1.5 bg-slate-900 border border-emerald-800/80 rounded-2xl shadow-2xl z-50 overflow-hidden text-xs max-h-96 overflow-y-auto text-slate-100"
+              className="absolute left-0 right-0 top-full mt-1.5 bg-slate-900 border border-emerald-700/80 rounded-2xl shadow-2xl z-50 overflow-hidden text-xs max-h-96 overflow-y-auto text-slate-100"
             >
               {!hasResults ? (
                 <div className="p-4 text-center text-slate-400">
@@ -262,7 +275,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           type="button"
           id="topbar-cloud-status"
           onClick={onRefreshData}
-          className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all select-none cursor-pointer bg-emerald-900/60 text-emerald-100 border-emerald-800/80 hover:bg-emerald-900 active:scale-95"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all select-none cursor-pointer bg-emerald-900/60 text-emerald-100 border-emerald-700/60 hover:bg-emerald-800/80 active:scale-95 shadow-2xs"
           title={
             cloudStatus === 'connected'
               ? 'লাইভ ক্লাউড সক্রিয় (ক্লিক করলে এখনই রিফ্রেশ হবে)'
@@ -279,9 +292,9 @@ export const Topbar: React.FC<TopbarProps> = ({
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
             </span>
           ) : (
-            <Cloud className="w-3.5 h-3.5 text-slate-400" />
+            <Cloud className="w-3.5 h-3.5 text-emerald-300/70" />
           )}
-          <span className="text-[11px] font-medium hidden xs:inline sm:inline text-emerald-100">
+          <span className="text-[11px] font-medium hidden xs:inline sm:inline">
             {cloudStatus === 'connected' ? (lang === 'bn' ? 'লাইভ সিঙ্ক' : 'Live Sync') : (lang === 'bn' ? 'অফলাইন' : 'Offline')}
           </span>
           <span className="text-[10px] text-emerald-300 font-bold sm:hidden">
@@ -292,13 +305,13 @@ export const Topbar: React.FC<TopbarProps> = ({
         {/* PWA Install Button */}
         <PWAInstallButton variant="compact" />
 
-        {/* Quick POS Launch Button (desktop) */}
-        {onQuickPos && (
+        {/* Quick POS Launch Button (Only show if NOT already in POS tab) */}
+        {onQuickPos && currentTab !== 'pos' && (
           <button
             type="button"
             id="topbar-quick-pos-btn"
             onClick={onQuickPos}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold rounded-xl text-xs shadow-md shadow-amber-950/20 transition-all cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold rounded-xl text-xs shadow-md transition-colors cursor-pointer"
           >
             <ShoppingCart className="w-3.5 h-3.5" />
             <span>{lang === 'bn' ? 'POS বিক্রয়' : 'POS Terminal'}</span>
@@ -310,7 +323,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           type="button"
           id="topbar-quick-add-btn"
           onClick={onQuickAddProduct}
-          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-950/40 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer border border-emerald-500/50"
         >
           <PlusCircle className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">
@@ -319,10 +332,10 @@ export const Topbar: React.FC<TopbarProps> = ({
           <span className="sm:hidden">{lang === 'bn' ? 'পণ্য' : 'Add'}</span>
         </button>
 
-        {/* Shop Name Tag (on desktop) */}
-        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 bg-emerald-900/80 text-emerald-100 border border-emerald-800/80 rounded-lg text-xs font-medium">
-          <Store className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="truncate max-w-[130px]">{shopName}</span>
+        {/* Shop Name Tag (on extra large displays only to save space) */}
+        <div className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 bg-emerald-900/60 text-emerald-100 border border-emerald-700/60 rounded-lg text-xs font-medium">
+          <Store className="w-3.5 h-3.5 text-amber-400" />
+          <span className="truncate max-w-[120px]">{shopName}</span>
           <span className="font-bold text-amber-400">({currencySymbol})</span>
         </div>
 
@@ -331,7 +344,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           type="button"
           id="topbar-seller-auth-btn"
           onClick={onOpenAuthModal}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-900/60 hover:bg-emerald-900 border border-emerald-800/80 rounded-xl text-xs font-semibold text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-900/60 hover:bg-emerald-800/80 border border-emerald-700/60 rounded-xl text-xs font-semibold text-emerald-100 transition-colors cursor-pointer"
           title="ক্যাশিয়ার বা বিক্রেতা প্রোফাইল / লগইন"
         >
           {currentUser?.photoURL ? (
@@ -343,12 +356,12 @@ export const Topbar: React.FC<TopbarProps> = ({
             />
           ) : (
             <div className={`w-4 h-4 rounded-full text-white text-[9px] font-black flex items-center justify-center ${
-              userProfile?.role === 'super_admin' ? 'bg-amber-600' : 'bg-emerald-700'
+              userProfile?.role === 'super_admin' ? 'bg-amber-600' : 'bg-emerald-600'
             }`}>
               {sellerName.charAt(0)}
             </div>
           )}
-          <span className="max-w-[85px] sm:max-w-[120px] truncate font-bold flex items-center gap-1">
+          <span className="max-w-[75px] sm:max-w-[110px] truncate font-bold flex items-center gap-1">
             {sellerName}
             {userProfile?.role === 'super_admin' && (
               <Crown className="w-3 h-3 text-amber-400 shrink-0" />
@@ -364,26 +377,32 @@ export const Topbar: React.FC<TopbarProps> = ({
           type="button"
           id="topbar-lang-toggle-btn"
           onClick={onToggleLang}
-          className="px-2.5 py-1.5 rounded-lg border border-emerald-800/80 bg-emerald-900/50 text-emerald-100 hover:bg-emerald-900 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg border border-emerald-700/60 text-emerald-100 hover:bg-emerald-900/70 hover:text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
           title="ভাষা পরিবর্তন করুন / Switch language"
         >
-          <Globe className="w-3.5 h-3.5 text-emerald-400" />
+          <Globe className="w-3.5 h-3.5 text-emerald-300" />
           <span>{lang === 'bn' ? 'EN' : 'বাংলা'}</span>
         </button>
 
-        {/* Theme Toggle */}
+        {/* Clear Theme Toggle with Text */}
         <button
           type="button"
           id="topbar-theme-toggle-btn"
           onClick={onToggleTheme}
-          className="p-2 rounded-lg border border-emerald-800/80 bg-emerald-900/50 text-emerald-100 hover:bg-emerald-900 transition-colors cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg border border-emerald-700/60 text-emerald-100 hover:bg-emerald-900/70 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold"
           aria-label="Toggle theme"
-          title={isDark ? 'লাইট মোড' : 'ডার্ক মোড'}
+          title={isDark ? 'লাইট মোড অন করুন' : 'ডার্ক মোড অন করুন'}
         >
           {isDark ? (
-            <Sun className="w-4 h-4 text-amber-400" />
+            <>
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline text-[11px] text-amber-300">লাইট</span>
+            </>
           ) : (
-            <Moon className="w-4 h-4 text-emerald-300" />
+            <>
+              <Moon className="w-3.5 h-3.5 text-emerald-300" />
+              <span className="hidden sm:inline text-[11px] text-emerald-200">ডার্ক</span>
+            </>
           )}
         </button>
       </div>

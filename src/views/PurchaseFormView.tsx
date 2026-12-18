@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Plus, Trash2, ShoppingBag } from 'lucide-react';
 import { Product, Supplier, PurchaseItem, Language } from '../types';
 import { formatMoney, translations } from '../utils/formatters';
@@ -42,6 +42,23 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (products.length > 0 && items.length === 1 && !items[0].productId) {
+      const first = products[0];
+      const rate = first.purchasePrice || 0;
+      setItems([
+        {
+          productId: first.id,
+          name: first.name,
+          qty: 10,
+          rate,
+          discount: 0,
+          lineTotal: rate * 10,
+        },
+      ]);
+    }
+  }, [products]);
 
   // Line item change
   const handleProductChange = (index: number, pId: string) => {
@@ -110,6 +127,17 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
     if (items.length === 0) {
       setError('অন্তত একটি পণ্য যোগ করুন');
+      return;
+    }
+
+    const invalidItem = items.find((it) => !it.productId || Number(it.qty) <= 0);
+    if (invalidItem) {
+      setError('প্রতিটি সারিতে সঠিক পণ্য ও কমপক্ষে ১টি পরিমাণ নির্বাচন করুন');
+      return;
+    }
+
+    if (dueAmount > 0 && !supplierId) {
+      setError('বাকি রাখার জন্য অনুগ্রহ করে সাপ্লায়ার নির্বাচন করুন');
       return;
     }
 
@@ -311,7 +339,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
                 type="number"
                 min="0"
                 value={overallDiscount}
-                onChange={(e) => setOverallDiscount(Number(e.target.value) || 0)}
+                onChange={(e) => setOverallDiscount(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums"
               />
             </div>
@@ -323,7 +351,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
                 type="number"
                 min="0"
                 value={transportCost}
-                onChange={(e) => setTransportCost(Number(e.target.value) || 0)}
+                onChange={(e) => setTransportCost(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums"
               />
             </div>
@@ -335,7 +363,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
                 type="number"
                 min="0"
                 value={otherCost}
-                onChange={(e) => setOtherCost(Number(e.target.value) || 0)}
+                onChange={(e) => setOtherCost(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums"
               />
             </div>
@@ -351,10 +379,10 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium"
               >
-                <option value="cash">নগদ (Cash)</option>
+                <option value="cash">ক্যাশ (Cash)</option>
                 <option value="bank">ব্যাংক (Bank)</option>
                 <option value="bkash">বিকাশ (bKash)</option>
-                <option value="nagad">নগদ (Nagad)</option>
+                <option value="nagad">নগদ মোবাইল (Nagad)</option>
                 <option value="rocket">রকেট (Rocket)</option>
                 <option value="card">কার্ড (Card)</option>
               </select>
@@ -368,7 +396,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
                 type="number"
                 min="0"
                 value={paidAmount}
-                onChange={(e) => setPaidAmount(Number(e.target.value) || 0)}
+                onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold tabular-nums"
               />
             </div>

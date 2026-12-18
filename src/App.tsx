@@ -13,8 +13,11 @@ import {
   savePurchases,
   saveCustomers,
   saveSuppliers,
-  saveShopSettings,
+  saveStockMovements,
+  saveShopSettingsLocal,
   isDeletedId,
+  isPendingSync,
+  clearPendingSync,
 } from './services/storage';
 import {
   testConnection,
@@ -31,9 +34,7 @@ import {
   syncSaleToFirestore,
   syncPurchaseToFirestore,
   syncStockMovementToFirestore,
-  syncShopSettingsToFirestore,
   isLegacyMockId,
-  purgeLegacyMockDataFromFirestore,
   reconnectFirestoreNetwork,
   fetchLatestCloudData,
 } from './services/firebase';
@@ -58,7 +59,7 @@ import { StaffManagementModal } from './components/StaffManagementModal';
 import { useAuth } from './context/AuthContext';
 
 export function App() {
-  const { isPOSAuthorized, loading: authLoading } = useAuth();
+  const { isPOSAuthorized, currentUser, loading: authLoading } = useAuth();
   // Navigation tab state
   const [activeTab, setActiveTab] = useState<TabType>('pos');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -80,6 +81,17 @@ export function App() {
   const [lang, setLang] = useState<Language>(() => {
     return (localStorage.getItem('smartshop_lang') as Language) || 'bn';
   });
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('smartshop_sidebar_collapsed') === 'true';
+  });
+
+  const handleToggleDesktopSidebar = () => {
+    setDesktopSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('smartshop_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // Core data states
   const [products, setProducts] = useState<Product[]>([]);
@@ -126,10 +138,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    // Initial local load
+    // Initial local load always available immediately
     loadData();
 
-    // Test cloud connection as required by Firebase skill
+    if (authLoading) return;
+    if (!currentUser) {
+      setCloudStatus('offline');
+      return;
+    }
+
+    setCloudStatus('syncing');
+
     testConnection()
       .then((connected) => {
         setCloudStatus(connected ? 'connected' : 'offline');
@@ -138,7 +157,7 @@ export function App() {
         setCloudStatus('offline');
       });
 
-    // Real-time synchronization listeners with bidirectional persistence
+    // Real-time synchronization listeners with safe bidirectional persistence
     const unsubProducts = subscribeToProducts(
       (cloudProds) => {
         const cleanCloud = (cloudProds || []).filter((p) => !isLegacyMockId(p.id));
@@ -164,25 +183,22 @@ export function App() {
             const cloudTime = new Date(cloudItem.updatedAt || cloudItem.createdAt || 0).getTime();
             const localTime = new Date(localItem.updatedAt || localItem.createdAt || 0).getTime();
 
-            if (localTime > cloudTime) {
-              // Local product was edited more recently! Keep local version and push to cloud
+            if (localTime > cloudTime && isPendingSync('products', id)) {
               resultMap.set(id, localItem);
-              syncProductToFirestore(localItem).catch((e) =>
-                console.warn('Sync newer local product to Firestore:', e)
-              );
+              syncProductToFirestore(localItem)
+                .then(() => clearPendingSync('products', id))
+                .catch((e) => console.warn('Sync pending local product to Firestore:', e));
             } else {
-              // Cloud product is newer or equal (e.g. from another mobile phone)
+              clearPendingSync('products', id);
               resultMap.set(id, cloudItem);
             }
           } else if (cloudItem) {
             resultMap.set(id, cloudItem);
-          } else if (localItem) {
+          } else if (localItem && isPendingSync('products', id)) {
             resultMap.set(id, localItem);
-            if (isInitialLoadDoneRef.current) {
-              syncProductToFirestore(localItem).catch((e) =>
-                console.warn('Auto-sync product to Firestore notice:', e)
-              );
-            }
+            syncProductToFirestore(localItem)
+              .then(() => clearPendingSync('products', id))
+              .catch((e) => console.warn('Auto-sync pending product to Firestore notice:', e));
           }
         });
 
@@ -203,11 +219,10 @@ export function App() {
               message: '⚡ অটো-সিঙ্ক: অন্য মোবাইল থেকে পণ্যের স্টক রিয়েল-টাইমে আপডেট হয়েছে!',
               type: 'stock',
             });
-            setTimeout(() => setRealtimeNotice((prev) => prev?.type === 'stock' ? null : prev), 3500);
+            setTimeout(() => setRealtimeNotice((prev) => (prev?.type === 'stock' ? null : prev)), 3500);
           }
         }
 
-        // Update known stocks
         merged.forEach((p) => knownStockMapRef.current.set(p.id, p.currentStock || 0));
 
         setProducts(merged);
@@ -242,24 +257,28 @@ export function App() {
             const cloudTime = new Date(cloudItem.updatedAt || cloudItem.createdAt || 0).getTime();
             const localTime = new Date(localItem.updatedAt || localItem.createdAt || 0).getTime();
 
-            if (localTime > cloudTime) {
+            if (localTime > cloudTime && isPendingSync('sales', id)) {
               resultMap.set(id, localItem);
-              syncSaleToFirestore(localItem).catch(() => {});
+              syncSaleToFirestore(localItem)
+                .then(() => clearPendingSync('sales', id))
+                .catch(() => {});
             } else {
+              clearPendingSync('sales', id);
               resultMap.set(id, cloudItem);
             }
           } else if (cloudItem) {
             resultMap.set(id, cloudItem);
-          } else if (localItem) {
+          } else if (localItem && isPendingSync('sales', id)) {
             resultMap.set(id, localItem);
-            syncSaleToFirestore(localItem).catch(() => {});
+            syncSaleToFirestore(localItem)
+              .then(() => clearPendingSync('sales', id))
+              .catch(() => {});
           }
         });
 
         const merged = Array.from(resultMap.values());
         merged.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
-        // Detect new remote sales from other phones
         if (isInitialLoadDoneRef.current) {
           const newRemoteSales = cleanCloud.filter((s) => !knownSaleIdsRef.current.has(s.id));
           if (newRemoteSales.length > 0) {
@@ -268,11 +287,10 @@ export function App() {
               message: `⚡ অটো-সিঙ্ক: অন্য মোবাইল থেকে নতুন বিক্রয় সম্পন্ন হয়েছে (#${newest.invoiceNo}) • স্টক ও হিসাব আপডেট হয়েছে!`,
               type: 'sale',
             });
-            setTimeout(() => setRealtimeNotice((prev) => prev?.message.includes(newest.invoiceNo) ? null : prev), 4500);
+            setTimeout(() => setRealtimeNotice((prev) => (prev?.message.includes(newest.invoiceNo) ? null : prev)), 4500);
           }
         }
 
-        // Update known sales
         merged.forEach((s) => knownSaleIdsRef.current.add(s.id));
 
         setSales(merged);
@@ -287,14 +305,19 @@ export function App() {
         const localPurchases = (getPurchases() || []).filter((p) => !isLegacyMockId(p.id));
 
         const map = new Map<string, Purchase>();
-        cleanCloud.forEach((p) => map.set(p.id, p));
+        cleanCloud.forEach((p) => {
+          if (!isDeletedId('purchases', p.id)) {
+            clearPendingSync('purchases', p.id);
+            map.set(p.id, p);
+          }
+        });
 
         localPurchases.forEach((local) => {
-          if (!map.has(local.id) && !isDeletedId('purchases', local.id)) {
+          if (!map.has(local.id) && !isDeletedId('purchases', local.id) && isPendingSync('purchases', local.id)) {
             map.set(local.id, local);
-            syncPurchaseToFirestore(local).catch((e) =>
-              console.warn('Auto-sync purchase to Firestore notice:', e)
-            );
+            syncPurchaseToFirestore(local)
+              .then(() => clearPendingSync('purchases', local.id))
+              .catch((e) => console.warn('Auto-sync purchase to Firestore notice:', e));
           }
         });
 
@@ -312,14 +335,19 @@ export function App() {
         const localCusts = (getCustomers() || []).filter((c) => !isLegacyMockId(c.id));
 
         const map = new Map<string, Customer>();
-        cleanCloud.forEach((c) => map.set(c.id, c));
+        cleanCloud.forEach((c) => {
+          if (!isDeletedId('customers', c.id)) {
+            clearPendingSync('customers', c.id);
+            map.set(c.id, c);
+          }
+        });
 
         localCusts.forEach((local) => {
-          if (!map.has(local.id) && !isDeletedId('customers', local.id)) {
+          if (!map.has(local.id) && !isDeletedId('customers', local.id) && isPendingSync('customers', local.id)) {
             map.set(local.id, local);
-            syncCustomerToFirestore(local).catch((e) =>
-              console.warn('Auto-sync customer to Firestore notice:', e)
-            );
+            syncCustomerToFirestore(local)
+              .then(() => clearPendingSync('customers', local.id))
+              .catch((e) => console.warn('Auto-sync customer to Firestore notice:', e));
           }
         });
 
@@ -337,14 +365,19 @@ export function App() {
         const localSups = (getSuppliers() || []).filter((s) => !isLegacyMockId(s.id));
 
         const map = new Map<string, Supplier>();
-        cleanCloud.forEach((s) => map.set(s.id, s));
+        cleanCloud.forEach((s) => {
+          if (!isDeletedId('suppliers', s.id)) {
+            clearPendingSync('suppliers', s.id);
+            map.set(s.id, s);
+          }
+        });
 
         localSups.forEach((local) => {
-          if (!map.has(local.id) && !isDeletedId('suppliers', local.id)) {
+          if (!map.has(local.id) && !isDeletedId('suppliers', local.id) && isPendingSync('suppliers', local.id)) {
             map.set(local.id, local);
-            syncSupplierToFirestore(local).catch((e) =>
-              console.warn('Auto-sync supplier to Firestore notice:', e)
-            );
+            syncSupplierToFirestore(local)
+              .then(() => clearPendingSync('suppliers', local.id))
+              .catch((e) => console.warn('Auto-sync supplier to Firestore notice:', e));
           }
         });
 
@@ -362,17 +395,26 @@ export function App() {
         const localMovs = (getStockMovements() || []).filter((m) => !isLegacyMockId(m.id));
 
         const map = new Map<string, any>();
-        cleanCloud.forEach((m) => map.set(m.id, m));
+        cleanCloud.forEach((m) => {
+          if (!isDeletedId('stockMovements', m.id)) {
+            clearPendingSync('stockMovements', m.id);
+            map.set(m.id, m);
+          }
+        });
+
         localMovs.forEach((local) => {
-          if (!map.has(local.id)) {
+          if (!map.has(local.id) && !isDeletedId('stockMovements', local.id) && isPendingSync('stockMovements', local.id)) {
             map.set(local.id, local);
-            syncStockMovementToFirestore(local).catch(() => {});
+            syncStockMovementToFirestore(local)
+              .then(() => clearPendingSync('stockMovements', local.id))
+              .catch(() => {});
           }
         });
 
         const merged = Array.from(map.values());
         merged.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
         setStockMovements(merged);
+        saveStockMovements(merged);
       },
       () => setCloudStatus('offline')
     );
@@ -381,14 +423,7 @@ export function App() {
       (cloudSettings) => {
         if (cloudSettings && cloudSettings.shopName && cloudSettings.shopName !== 'স্মার্টশপ জেনারেল স্টোর') {
           setShopSettings(cloudSettings);
-          saveShopSettings(cloudSettings);
-        } else {
-          const locals = getShopSettings();
-          if (locals && locals.shopName) {
-            setShopSettings(locals);
-            saveShopSettings(locals);
-            syncShopSettingsToFirestore(locals).catch(() => {});
-          }
+          saveShopSettingsLocal(cloudSettings);
         }
       },
       () => setCloudStatus('offline')
@@ -403,34 +438,42 @@ export function App() {
       unsubMovements();
       unsubSettings();
     };
-  }, [loadData]);
+  }, [loadData, authLoading, currentUser]);
 
   // Mark initial load done after first sync cycle so subsequent updates show notifications
   useEffect(() => {
+    if (!currentUser) {
+      isInitialLoadDoneRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       isInitialLoadDoneRef.current = true;
     }, 2000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [currentUser]);
 
   // Multi-device & mobile lifecycle listeners:
   // Wakes up network and fetches fresh data when mobile phone screen is unlocked or app tab focused
   useEffect(() => {
     const handleResume = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && currentUser) {
         reconnectFirestoreNetwork().catch(console.warn);
         fetchLatestCloudData()
           .then(({ products: cp, sales: cs, stockMovements: cm }) => {
             if (cp && cp.length > 0) {
-              setProducts(cp);
-              saveProducts(cp);
+              const filteredProds = cp.filter((p) => !isDeletedId('products', p.id));
+              setProducts(filteredProds);
+              saveProducts(filteredProds);
             }
             if (cs && cs.length > 0) {
-              setSales(cs);
-              saveSales(cs);
+              const filteredSales = cs.filter((s) => !isDeletedId('sales', s.id));
+              setSales(filteredSales);
+              saveSales(filteredSales);
             }
             if (cm && cm.length > 0) {
-              setStockMovements(cm);
+              const filteredMovs = cm.filter((m) => !isDeletedId('stockMovements', m.id));
+              setStockMovements(filteredMovs);
+              saveStockMovements(filteredMovs);
             }
             setCloudStatus('connected');
           })
@@ -439,9 +482,11 @@ export function App() {
     };
 
     const handleOnline = () => {
-      reconnectFirestoreNetwork().catch(console.warn);
+      if (currentUser) {
+        reconnectFirestoreNetwork().catch(console.warn);
+        setCloudStatus('connected');
+      }
       loadData();
-      setCloudStatus('connected');
     };
 
     document.addEventListener('visibilitychange', handleResume);
@@ -453,23 +498,13 @@ export function App() {
       loadData();
     });
 
-    // Periodic heartbeat (every 12s) to keep mobile sockets active & verify connection
-    const heartbeatTimer = setInterval(() => {
-      if (document.visibilityState === 'visible' && navigator.onLine) {
-        testConnection()
-          .then((ok) => setCloudStatus(ok ? 'connected' : 'offline'))
-          .catch(() => setCloudStatus('offline'));
-      }
-    }, 12000);
-
     return () => {
       document.removeEventListener('visibilitychange', handleResume);
       window.removeEventListener('focus', handleResume);
       window.removeEventListener('online', handleOnline);
       unsubBroadcast();
-      clearInterval(heartbeatTimer);
     };
-  }, [loadData]);
+  }, [loadData, currentUser]);
 
   // Dark mode effect
   useEffect(() => {
@@ -528,7 +563,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden">
+    <div className="flex h-screen bg-slate-100/90 dark:bg-[#071311] text-slate-800 dark:text-slate-100 font-sans antialiased overflow-hidden">
       {/* Sidebar Navigation */}
       <Sidebar
         currentTab={activeTab}
@@ -544,6 +579,8 @@ export function App() {
         logoUrl={shopSettings.logoUrl}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onOpenStaffManagement={() => setIsStaffModalOpen(true)}
+        isCollapsedDesktop={desktopSidebarCollapsed}
+        onToggleCollapseDesktop={handleToggleDesktopSidebar}
       />
 
       {/* Main Wrapper */}
@@ -566,6 +603,9 @@ export function App() {
           cloudStatus={cloudStatus}
           onRefreshData={loadData}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          currentTab={activeTab}
+          onToggleCollapseDesktop={handleToggleDesktopSidebar}
+          isDesktopCollapsed={desktopSidebarCollapsed}
           onSelectProduct={(product) => {
             setEditingProduct(product);
             setActiveTab('product-edit');
@@ -597,7 +637,14 @@ export function App() {
         )}
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7">
+        <main
+          className={`flex-1 ${
+            activeTab === 'pos'
+              ? 'p-2 sm:p-3 lg:p-3.5 overflow-hidden flex flex-col min-h-0 h-full'
+              : 'overflow-y-auto p-3 sm:p-5 lg:p-6'
+          }`}
+        >
+          <div className={activeTab === 'pos' ? 'h-full flex flex-col min-h-0' : 'max-w-7xl mx-auto w-full'}>
           {activeTab === 'dashboard' && (
             <DashboardView
               products={products}
@@ -629,6 +676,7 @@ export function App() {
           {activeTab === 'products' && (
             <ProductsView
               products={products}
+              suppliers={suppliers}
               currencySymbol={currencySymbol}
               lang={lang}
               onAddNew={handleAddNewProduct}
@@ -659,6 +707,7 @@ export function App() {
           {activeTab === 'stock' && (
             <StockView
               products={products}
+              suppliers={suppliers}
               movements={stockMovements}
               currencySymbol={currencySymbol}
               lang={lang}
@@ -747,6 +796,7 @@ export function App() {
               onOpenStaffManagement={() => setIsStaffModalOpen(true)}
             />
           )}
+          </div>
         </main>
       </div>
 

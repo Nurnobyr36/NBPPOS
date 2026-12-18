@@ -11,8 +11,6 @@ import {
 import {
   syncProductToFirestore,
   deleteProductFromFirestore,
-  syncSaleToFirestore,
-  deleteSaleFromFirestore,
   syncPurchaseToFirestore,
   syncCustomerToFirestore,
   syncSupplierToFirestore,
@@ -21,6 +19,10 @@ import {
   syncSaleAndStockBatchToFirestore,
   syncStockAdjustmentBatchToFirestore,
   syncPurchaseAndStockBatchToFirestore,
+  collectCustomerDueTransaction,
+  paySupplierDueTransaction,
+  deleteSaleAndRestoreTransaction,
+  updateSaleDeltaTransaction,
 } from './firebase';
 import { broadcastSync } from './realtimeSync';
 
@@ -69,6 +71,48 @@ export function unmarkDeletedId(collectionName: string, id: string): void {
 export function isDeletedId(collectionName: string, id: string): boolean {
   try {
     const key = DELETED_KEYS_PREFIX + collectionName;
+    const raw = localStorage.getItem(key);
+    if (!raw) return false;
+    const list: string[] = JSON.parse(raw);
+    return list.includes(id);
+  } catch {
+    return false;
+  }
+}
+
+const PENDING_SYNC_PREFIX = 'ssp_pending_sync_';
+
+export function markPendingSync(collectionName: string, id: string): void {
+  try {
+    const key = PENDING_SYNC_PREFIX + collectionName;
+    const raw = localStorage.getItem(key);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (!list.includes(id)) {
+      list.push(id);
+      if (list.length > 300) list.shift();
+      localStorage.setItem(key, JSON.stringify(list));
+    }
+  } catch (e) {
+    console.warn('markPendingSync error:', e);
+  }
+}
+
+export function clearPendingSync(collectionName: string, id: string): void {
+  try {
+    const key = PENDING_SYNC_PREFIX + collectionName;
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const list: string[] = JSON.parse(raw);
+    const filtered = list.filter((item) => item !== id);
+    localStorage.setItem(key, JSON.stringify(filtered));
+  } catch (e) {
+    console.warn('clearPendingSync error:', e);
+  }
+}
+
+export function isPendingSync(collectionName: string, id: string): boolean {
+  try {
+    const key = PENDING_SYNC_PREFIX + collectionName;
     const raw = localStorage.getItem(key);
     if (!raw) return false;
     const list: string[] = JSON.parse(raw);
@@ -238,11 +282,14 @@ export function addProduct(product: Omit<Product, 'id' | 'createdAt' | 'updatedA
     updatedAt: new Date().toISOString(),
   };
   unmarkDeletedId('products', newProduct.id);
+  markPendingSync('products', newProduct.id);
   products.unshift(newProduct);
   saveProducts(products);
 
   // Cloud sync
-  syncProductToFirestore(newProduct).catch((e) => console.warn('Firestore syncProduct error:', e));
+  syncProductToFirestore(newProduct)
+    .then(() => clearPendingSync('products', newProduct.id))
+    .catch((e) => console.warn('Firestore syncProduct error:', e));
   broadcastSync('product', 'create', newProduct, newProduct.id);
 
   // Record opening stock movement if any
@@ -337,9 +384,12 @@ export function updateProduct(id: string, updates: Partial<Product>): Product | 
 
   // Unmark deleted if it was previously marked deleted
   unmarkDeletedId('products', updatedProduct.id);
+  markPendingSync('products', updatedProduct.id);
 
   // Cloud sync
-  syncProductToFirestore(updatedProduct).catch((e) => console.warn('Firestore syncProduct error:', e));
+  syncProductToFirestore(updatedProduct)
+    .then(() => clearPendingSync('products', updatedProduct.id))
+    .catch((e) => console.warn('Firestore syncProduct error:', e));
   broadcastSync('product', 'update', updatedProduct, updatedProduct.id);
 
   return updatedProduct;
@@ -347,6 +397,7 @@ export function updateProduct(id: string, updates: Partial<Product>): Product | 
 
 export function deleteProduct(id: string): boolean {
   markDeletedId('products', id);
+  clearPendingSync('products', id);
   const products = getProducts();
   const filtered = products.filter((p) => p.id !== id);
   saveProducts(filtered);
@@ -384,10 +435,11 @@ export function adjustProductStock(productId: string, qtyChange: number, reason:
   allMovs.unshift(newMov);
   safeSet(STORAGE_KEYS.STOCK_MOVEMENTS, allMovs);
 
-  // Atomic batch to Firestore
-  syncStockAdjustmentBatchToFirestore(p, newMov).catch((e) =>
-    console.warn('Firestore adjustStock sync error:', e)
-  );
+  markPendingSync('products', p.id);
+  // Atomic transaction to Firestore
+  syncStockAdjustmentBatchToFirestore(p, newMov)
+    .then(() => clearPendingSync('products', p.id))
+    .catch((e) => console.warn('Firestore adjustStock sync error:', e));
 
   // Instant broadcast to all tabs
   broadcastSync('stock', 'update', { productId: p.id, newStock, product: p });
@@ -408,10 +460,11 @@ export function createSale(saleData: Omit<Sale, 'id' | 'createdAt'>): Sale {
   const sales = getSales();
   const newSale: Sale = {
     ...saleData,
-    id: 'sale-' + Date.now(),
+    id: 'sale-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
     createdAt: new Date().toISOString(),
   };
 
+  markPendingSync('sales', newSale.id);
   sales.unshift(newSale);
   saveSales(sales);
 
@@ -462,11 +515,11 @@ export function createSale(saleData: Omit<Sale, 'id' | 'createdAt'>): Sale {
     }
   }
 
-  // ATOMIC FIRESTORE CLOUD BATCH WRITE:
-  // Guarantees all connected mobiles receive the sale & stock update in the exact same snapshot
-  syncSaleAndStockBatchToFirestore(newSale, updatedProducts, movements, updatedCustomer).catch((e) =>
-    console.warn('Firestore syncSaleAndStockBatchToFirestore error:', e)
-  );
+  // ATOMIC FIRESTORE TRANSACTIONAL WRITE:
+  // Uses live server deltas so simultaneous checkouts across devices stay consistent.
+  syncSaleAndStockBatchToFirestore(newSale, updatedProducts, movements, updatedCustomer)
+    .then(() => clearPendingSync('sales', newSale.id))
+    .catch((e) => console.warn('Firestore syncSaleAndStockBatchToFirestore error:', e));
 
   // Instant broadcast to all tabs on this device
   broadcastSync('sale', 'create', newSale, newSale.id);
@@ -477,35 +530,52 @@ export function createSale(saleData: Omit<Sale, 'id' | 'createdAt'>): Sale {
 
 export function deleteSale(saleId: string, restoreStock: boolean = true): boolean {
   markDeletedId('sales', saleId);
+  clearPendingSync('sales', saleId);
   const sales = getSales();
   const targetSale = sales.find((s) => s.id === saleId);
   if (!targetSale) return false;
 
+  const restoredProducts: Array<{ product: Product; qtyRestore: number }> = [];
+  const movements: StockMovement[] = [];
+
   // 1. If restoreStock is true, return the sold quantities back to inventory
   if (restoreStock && Array.isArray(targetSale.items)) {
     const products = getProducts();
+    const qtyByProd = new Map<string, number>();
     targetSale.items.forEach((item) => {
-      const prod = products.find((p) => p.id === item.productId);
-      if (prod) {
-        const resulting = (prod.currentStock || 0) + item.qty;
+      qtyByProd.set(item.productId, (qtyByProd.get(item.productId) || 0) + (Number(item.qty) || 0));
+    });
+
+    qtyByProd.forEach((qtyRestore, productId) => {
+      const prod = products.find((p) => p.id === productId);
+      if (prod && qtyRestore > 0) {
+        const resulting = (prod.currentStock || 0) + qtyRestore;
         prod.currentStock = resulting;
-        syncProductToFirestore(prod).catch((e) =>
-          console.warn('Firestore updateStock sync error on deleteSale:', e)
-        );
-        addStockMovement({
+        prod.updatedAt = new Date().toISOString();
+        restoredProducts.push({ product: { ...prod }, qtyRestore });
+        movements.push({
+          id: 'mov-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
           productId: prod.id,
           productName: prod.name,
           type: 'adjustment',
-          qtyChange: item.qty,
+          qtyChange: qtyRestore,
           resultingStock: resulting,
           reason: `ইনভয়েস #${targetSale.invoiceNo} বাতিল/মুছে ফেলায় স্টক ফেরত`,
+          createdAt: new Date().toISOString(),
         });
       }
     });
     saveProducts(products);
+
+    if (movements.length > 0) {
+      const allMovs = getStockMovements();
+      movements.forEach((m) => allMovs.unshift(m));
+      safeSet(STORAGE_KEYS.STOCK_MOVEMENTS, allMovs);
+    }
   }
 
   // 2. Adjust customer balances if sale had customerId
+  let updatedCustomer: Customer | undefined;
   if (targetSale.customerId) {
     const customers = getCustomers();
     const cust = customers.find((c) => c.id === targetSale.customerId);
@@ -513,18 +583,20 @@ export function deleteSale(saleId: string, restoreStock: boolean = true): boolea
       cust.totalPurchase = Math.max(0, (cust.totalPurchase || 0) - (targetSale.total || 0));
       cust.currentDue = Math.max(0, (cust.currentDue || 0) - (targetSale.dueAmount || 0));
       saveCustomers(customers);
-      syncCustomerToFirestore(cust).catch((e) =>
-        console.warn('Firestore customer sync error on deleteSale:', e)
-      );
+      updatedCustomer = { ...cust };
     }
   }
 
-  // 3. Remove from sales list and sync deletion to Firestore
+  // 3. Remove from sales list and sync atomically via Firestore transaction
   const updatedSales = sales.filter((s) => s.id !== saleId);
   saveSales(updatedSales);
-  deleteSaleFromFirestore(saleId).catch((e) =>
-    console.warn('Firestore deleteSaleFromFirestore error:', e)
-  );
+  deleteSaleAndRestoreTransaction(
+    targetSale,
+    restoreStock,
+    restoredProducts,
+    movements,
+    updatedCustomer
+  ).catch((e) => console.warn('Firestore deleteSaleAndRestoreTransaction error:', e));
 
   broadcastSync('sale', 'delete', { id: saleId }, saleId);
   if (restoreStock) {
@@ -538,17 +610,24 @@ export function updateSale(updatedSale: Sale, adjustStockDiff: boolean = true): 
   const sales = getSales();
   const oldSale = sales.find((s) => s.id === updatedSale.id);
 
-  // 1. Stock delta adjustments
+  const stockDeltas: Array<{ product: Product; qtyDelta: number }> = [];
+  const movements: StockMovement[] = [];
+  const customerDeltas: Array<{ customer: Customer; totalDelta: number; dueDelta: number }> = [];
+
+  // 1. Stock delta adjustments (also accounts for status transition posted <-> returned)
   if (oldSale && adjustStockDiff) {
     const products = getProducts();
+    const oldMultiplier = oldSale.status === 'returned' ? 0 : 1;
+    const newMultiplier = updatedSale.status === 'returned' ? 0 : 1;
+
     const oldQtyMap: Record<string, number> = {};
-    oldSale.items.forEach((item) => {
-      oldQtyMap[item.productId] = (oldQtyMap[item.productId] || 0) + item.qty;
+    (oldSale.items || []).forEach((item) => {
+      oldQtyMap[item.productId] = (oldQtyMap[item.productId] || 0) + item.qty * oldMultiplier;
     });
 
     const newQtyMap: Record<string, number> = {};
-    updatedSale.items.forEach((item) => {
-      newQtyMap[item.productId] = (newQtyMap[item.productId] || 0) + item.qty;
+    (updatedSale.items || []).forEach((item) => {
+      newQtyMap[item.productId] = (newQtyMap[item.productId] || 0) + item.qty * newMultiplier;
     });
 
     const allProdIds = new Set([...Object.keys(oldQtyMap), ...Object.keys(newQtyMap)]);
@@ -562,68 +641,83 @@ export function updateSale(updatedSale: Sale, adjustStockDiff: boolean = true): 
           const resulting = Math.max(0, (prod.currentStock || 0) - diff);
           prod.currentStock = resulting;
           prod.updatedAt = new Date().toISOString();
-          syncProductToFirestore(prod).catch((e) =>
-            console.warn('Firestore syncProduct error on updateSale:', e)
-          );
-          addStockMovement({
+          stockDeltas.push({ product: { ...prod }, qtyDelta: diff });
+          movements.push({
+            id: 'mov-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
             productId: prod.id,
             productName: prod.name,
             type: 'adjustment',
             qtyChange: -diff,
             resultingStock: resulting,
-            reason: `ইনভয়েস #${updatedSale.invoiceNo} এডিটে পরিমাণ পরিবর্তন`,
+            reason: `ইনভয়েস #${updatedSale.invoiceNo} এডিটে পরিমাণ/অবস্থা পরিবর্তন`,
+            createdAt: new Date().toISOString(),
           });
         }
       }
     });
     saveProducts(products);
+
+    if (movements.length > 0) {
+      const allMovs = getStockMovements();
+      movements.forEach((m) => allMovs.unshift(m));
+      safeSet(STORAGE_KEYS.STOCK_MOVEMENTS, allMovs);
+    }
     broadcastSync('stock', 'update', { products });
   }
 
   // 2. Adjust customer balances if customer or amounts changed
   if (oldSale) {
     const customers = getCustomers();
+    const oldActive = oldSale.status !== 'returned';
+    const newActive = updatedSale.status !== 'returned';
+    const oldTot = oldActive ? oldSale.total || 0 : 0;
+    const oldDue = oldActive ? oldSale.dueAmount || 0 : 0;
+    const newTot = newActive ? updatedSale.total || 0 : 0;
+    const newDue = newActive ? updatedSale.dueAmount || 0 : 0;
+
     if (oldSale.customerId && oldSale.customerId === updatedSale.customerId) {
       const cust = customers.find((c) => c.id === oldSale.customerId);
       if (cust) {
-        cust.totalPurchase = Math.max(0, (cust.totalPurchase || 0) - oldSale.total + updatedSale.total);
-        cust.currentDue = Math.max(0, (cust.currentDue || 0) - oldSale.dueAmount + updatedSale.dueAmount);
+        const totalDelta = newTot - oldTot;
+        const dueDelta = newDue - oldDue;
+        cust.totalPurchase = Math.max(0, (cust.totalPurchase || 0) + totalDelta);
+        cust.currentDue = Math.max(0, (cust.currentDue || 0) + dueDelta);
         saveCustomers(customers);
-        syncCustomerToFirestore(cust).catch((e) =>
-          console.warn('Firestore customer sync error on updateSale:', e)
-        );
+        customerDeltas.push({ customer: { ...cust }, totalDelta, dueDelta });
       }
     } else {
       if (oldSale.customerId) {
         const oldCust = customers.find((c) => c.id === oldSale.customerId);
         if (oldCust) {
-          oldCust.totalPurchase = Math.max(0, (oldCust.totalPurchase || 0) - oldSale.total);
-          oldCust.currentDue = Math.max(0, (oldCust.currentDue || 0) - oldSale.dueAmount);
-          syncCustomerToFirestore(oldCust).catch(console.warn);
+          oldCust.totalPurchase = Math.max(0, (oldCust.totalPurchase || 0) - oldTot);
+          oldCust.currentDue = Math.max(0, (oldCust.currentDue || 0) - oldDue);
+          customerDeltas.push({ customer: { ...oldCust }, totalDelta: -oldTot, dueDelta: -oldDue });
         }
       }
       if (updatedSale.customerId) {
         const newCust = customers.find((c) => c.id === updatedSale.customerId);
         if (newCust) {
-          newCust.totalPurchase = (newCust.totalPurchase || 0) + updatedSale.total;
-          newCust.currentDue = (newCust.currentDue || 0) + updatedSale.dueAmount;
-          syncCustomerToFirestore(newCust).catch(console.warn);
+          newCust.totalPurchase = (newCust.totalPurchase || 0) + newTot;
+          newCust.currentDue = (newCust.currentDue || 0) + newDue;
+          customerDeltas.push({ customer: { ...newCust }, totalDelta: newTot, dueDelta: newDue });
         }
       }
       saveCustomers(customers);
     }
   }
 
-  // 3. Update sale in storage and Firestore
-  const newSales = sales.map((s) => (s.id === updatedSale.id ? updatedSale : s));
+  // 3. Update sale in storage and commit atomic delta transaction to Firestore
+  const stampedSale: Sale = { ...updatedSale, updatedAt: new Date().toISOString() };
+  markPendingSync('sales', stampedSale.id);
+  const newSales = sales.map((s) => (s.id === stampedSale.id ? stampedSale : s));
   saveSales(newSales);
-  syncSaleToFirestore(updatedSale).catch((e) =>
-    console.warn('Firestore updateSale sync error:', e)
-  );
+  updateSaleDeltaTransaction(stampedSale, stockDeltas, movements, customerDeltas)
+    .then(() => clearPendingSync('sales', stampedSale.id))
+    .catch((e) => console.warn('Firestore updateSaleDeltaTransaction error:', e));
 
-  broadcastSync('sale', 'update', updatedSale, updatedSale.id);
+  broadcastSync('sale', 'update', stampedSale, stampedSale.id);
 
-  return updatedSale;
+  return stampedSale;
 }
 
 // ---------------- PURCHASES ----------------
@@ -639,10 +733,11 @@ export function createPurchase(purchaseData: Omit<Purchase, 'id' | 'createdAt'>)
   const purchases = getPurchases();
   const newPurchase: Purchase = {
     ...purchaseData,
-    id: 'pur-' + Date.now(),
+    id: 'pur-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
     createdAt: new Date().toISOString(),
   };
 
+  markPendingSync('purchases', newPurchase.id);
   purchases.unshift(newPurchase);
   savePurchases(purchases);
 
@@ -694,10 +789,10 @@ export function createPurchase(purchaseData: Omit<Purchase, 'id' | 'createdAt'>)
     }
   }
 
-  // Atomic batch to Firestore
-  syncPurchaseAndStockBatchToFirestore(newPurchase, updatedProducts, movements, updatedSupplier).catch((e) =>
-    console.warn('Firestore syncPurchaseAndStockBatchToFirestore error:', e)
-  );
+  // Atomic transaction to Firestore
+  syncPurchaseAndStockBatchToFirestore(newPurchase, updatedProducts, movements, updatedSupplier)
+    .then(() => clearPendingSync('purchases', newPurchase.id))
+    .catch((e) => console.warn('Firestore syncPurchaseAndStockBatchToFirestore error:', e));
 
   broadcastSync('purchase', 'create', newPurchase, newPurchase.id);
   broadcastSync('stock', 'update', { products: updatedProducts });
@@ -718,27 +813,32 @@ export function addCustomer(data: Omit<Customer, 'id' | 'createdAt' | 'totalPurc
   const customers = getCustomers();
   const newCustomer: Customer = {
     ...data,
-    id: 'cust-' + Date.now(),
+    id: 'cust-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
     totalPurchase: 0,
     currentDue: Number(data.currentDue || data.openingDue || 0),
     createdAt: new Date().toISOString(),
   };
+  markPendingSync('customers', newCustomer.id);
   customers.unshift(newCustomer);
   saveCustomers(customers);
 
-  syncCustomerToFirestore(newCustomer).catch((e) => console.warn('Firestore customer sync error:', e));
+  syncCustomerToFirestore(newCustomer)
+    .then(() => clearPendingSync('customers', newCustomer.id))
+    .catch((e) => console.warn('Firestore customer sync error:', e));
 
   return newCustomer;
 }
 
-export function collectCustomerDue(customerId: string, amount: number, method: string, note?: string): boolean {
+export function collectCustomerDue(customerId: string, amount: number, _method: string, _note?: string): boolean {
   const customers = getCustomers();
   const cust = customers.find((c) => c.id === customerId);
   if (!cust) return false;
 
   cust.currentDue = Math.max(0, (cust.currentDue || 0) - amount);
   saveCustomers(customers);
-  syncCustomerToFirestore(cust).catch((e) => console.warn('Firestore customer sync error:', e));
+  collectCustomerDueTransaction(customerId, amount, { ...cust }).catch((e) =>
+    console.warn('Firestore customer transaction sync error:', e)
+  );
 
   return true;
 }
@@ -756,27 +856,32 @@ export function addSupplier(data: Omit<Supplier, 'id' | 'createdAt' | 'totalPurc
   const suppliers = getSuppliers();
   const newSupplier: Supplier = {
     ...data,
-    id: 'sup-' + Date.now(),
+    id: 'sup-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
     totalPurchase: 0,
     currentDue: Number(data.currentDue || data.openingDue || 0),
     createdAt: new Date().toISOString(),
   };
+  markPendingSync('suppliers', newSupplier.id);
   suppliers.unshift(newSupplier);
   saveSuppliers(suppliers);
 
-  syncSupplierToFirestore(newSupplier).catch((e) => console.warn('Firestore supplier sync error:', e));
+  syncSupplierToFirestore(newSupplier)
+    .then(() => clearPendingSync('suppliers', newSupplier.id))
+    .catch((e) => console.warn('Firestore supplier sync error:', e));
 
   return newSupplier;
 }
 
-export function paySupplierDue(supplierId: string, amount: number, method: string, note?: string): boolean {
+export function paySupplierDue(supplierId: string, amount: number, _method: string, _note?: string): boolean {
   const suppliers = getSuppliers();
   const sup = suppliers.find((s) => s.id === supplierId);
   if (!sup) return false;
 
   sup.currentDue = Math.max(0, (sup.currentDue || 0) - amount);
   saveSuppliers(suppliers);
-  syncSupplierToFirestore(sup).catch((e) => console.warn('Firestore supplier sync error:', e));
+  paySupplierDueTransaction(supplierId, amount, { ...sup }).catch((e) =>
+    console.warn('Firestore supplier transaction sync error:', e)
+  );
 
   return true;
 }
@@ -786,17 +891,24 @@ export function getStockMovements(): StockMovement[] {
   return safeGet<StockMovement[]>(STORAGE_KEYS.STOCK_MOVEMENTS, initialStockMovements);
 }
 
+export function saveStockMovements(movements: StockMovement[]): void {
+  safeSet(STORAGE_KEYS.STOCK_MOVEMENTS, movements);
+}
+
 export function addStockMovement(movement: Omit<StockMovement, 'id' | 'createdAt'>): void {
   const list = getStockMovements();
   const newMov: StockMovement = {
     ...movement,
-    id: 'mov-' + Date.now(),
+    id: 'mov-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
     createdAt: new Date().toISOString(),
   };
+  markPendingSync('stockMovements', newMov.id);
   list.unshift(newMov);
   safeSet(STORAGE_KEYS.STOCK_MOVEMENTS, list);
 
-  syncStockMovementToFirestore(newMov).catch((e) => console.warn('Firestore movement sync error:', e));
+  syncStockMovementToFirestore(newMov)
+    .then(() => clearPendingSync('stockMovements', newMov.id))
+    .catch((e) => console.warn('Firestore movement sync error:', e));
 }
 
 // ---------------- SETTINGS ----------------
@@ -819,8 +931,12 @@ export function getShopSettings(): ShopSettings {
   return current;
 }
 
-export function saveShopSettings(settings: ShopSettings): void {
+export function saveShopSettingsLocal(settings: ShopSettings): void {
   safeSet(STORAGE_KEYS.SETTINGS, settings);
+}
+
+export function saveShopSettings(settings: ShopSettings): void {
+  saveShopSettingsLocal(settings);
   syncShopSettingsToFirestore(settings).catch((e) => console.warn('Firestore settings sync error:', e));
 }
 

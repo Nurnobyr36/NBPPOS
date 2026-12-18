@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Boxes,
   Search,
@@ -18,15 +18,15 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
-import { Product, StockMovement, Language } from '../types';
+import { Product, Supplier, StockMovement, Language } from '../types';
 import { formatDate, formatMoney, translations } from '../utils/formatters';
 import { adjustProductStock, updateProduct } from '../services/storage';
-import { syncProductToFirestore } from '../services/firebase';
 import { useAuth } from '../context/AuthContext';
 import { ProductEditModal } from '../components/ProductEditModal';
 
 interface StockViewProps {
   products?: Product[];
+  suppliers?: Supplier[];
   movements?: StockMovement[];
   currencySymbol?: string;
   lang: Language;
@@ -38,6 +38,7 @@ interface StockViewProps {
 
 export const StockView: React.FC<StockViewProps> = ({
   products = [],
+  suppliers = [],
   movements = [],
   currencySymbol = '৳',
   lang,
@@ -64,20 +65,24 @@ export const StockView: React.FC<StockViewProps> = ({
   const [isSavingBuyPrice, setIsSavingBuyPrice] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setAdjustModalProduct(activeProductForModal || null);
+    setQtyChangeInput('');
+    setReasonInput('');
+    setModalError(null);
+  }, [activeProductForModal]);
+
   const openBuyPriceModal = (product: Product) => {
     setEditingBuyPriceProduct(product);
     setBuyPriceInput(product.purchasePrice ? String(product.purchasePrice) : '');
   };
 
-  const handleSaveBuyPrice = async () => {
+  const handleSaveBuyPrice = () => {
     if (!editingBuyPriceProduct) return;
     const priceNum = Math.max(0, Number(buyPriceInput) || 0);
     setIsSavingBuyPrice(true);
     try {
-      const updated = updateProduct(editingBuyPriceProduct.id, { purchasePrice: priceNum });
-      if (updated) {
-        await syncProductToFirestore(updated).catch(() => {});
-      }
+      updateProduct(editingBuyPriceProduct.id, { purchasePrice: priceNum });
       onRefreshData?.();
       setEditingBuyPriceProduct(null);
       setToastMsg(`"${editingBuyPriceProduct.name}" এর কেনা দাম ৳${priceNum} সফলভাবে সংরক্ষিত হয়েছে!`);
@@ -636,6 +641,7 @@ export const StockView: React.FC<StockViewProps> = ({
       <ProductEditModal
         isOpen={Boolean(editingModalProduct)}
         product={editingModalProduct}
+        suppliers={suppliers}
         currencySymbol={currencySymbol}
         lang={lang}
         onClose={() => setEditingModalProduct(null)}

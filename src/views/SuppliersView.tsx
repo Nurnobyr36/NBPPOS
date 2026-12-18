@@ -33,6 +33,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const [payAmount, setPayAmount] = useState<number>(0);
   const [payMethod, setPayMethod] = useState<string>('cash');
   const [payNote, setPayNote] = useState<string>('');
+  const [payError, setPayError] = useState<string | null>(null);
 
   const filtered = (suppliers || []).filter((s) => {
     const q = searchTerm.toLowerCase().trim();
@@ -73,18 +74,24 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     setPayAmount(s.currentDue || 0);
     setPayMethod('cash');
     setPayNote('');
+    setPayError(null);
   };
 
   const handlePaySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!paySupplier) return;
-    if (payAmount <= 0) {
-      alert('সঠিক পরিমাণ উল্লেখ করুন');
+    if (payAmount <= 0 || Number.isNaN(payAmount)) {
+      setPayError('সঠিক পরিমাণ উল্লেখ করুন');
+      return;
+    }
+    if (payAmount > paySupplier.currentDue) {
+      setPayError('বকেয়া দেনার চেয়ে বেশি পরিশোধ করা যাবে না');
       return;
     }
 
     paySupplierDue(paySupplier.id, payAmount, payMethod, payNote);
     onRefreshData?.();
+    setPayError(null);
     setPaySupplier(null);
   };
 
@@ -266,7 +273,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 type="number"
                 min="0"
                 value={openingDue}
-                onChange={(e) => setOpeningDue(Number(e.target.value) || 0)}
+                onChange={(e) => setOpeningDue(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
               />
             </div>
@@ -320,10 +327,19 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 max={paySupplier.currentDue}
                 required
                 value={payAmount}
-                onChange={(e) => setPayAmount(Number(e.target.value) || 0)}
+                onChange={(e) => {
+                  setPayAmount(Math.max(0, Number(e.target.value) || 0));
+                  if (payError) setPayError(null);
+                }}
                 className="w-full text-base font-bold px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 tabular-nums"
               />
             </div>
+
+            {payError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+                {payError}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -334,10 +350,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 onChange={(e) => setPayMethod(e.target.value)}
                 className="w-full text-xs px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-medium"
               >
-                <option value="cash">নগদ (Cash)</option>
+                <option value="cash">ক্যাশ (Cash)</option>
                 <option value="bank">ব্যাংক (Bank)</option>
                 <option value="bkash">বিকাশ (bKash)</option>
-                <option value="nagad">নগদ (Nagad)</option>
+                <option value="nagad">নগদ মোবাইল (Nagad)</option>
                 <option value="rocket">রকেট (Rocket)</option>
                 <option value="card">কার্ড (Card)</option>
               </select>

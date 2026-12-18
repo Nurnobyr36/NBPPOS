@@ -17,16 +17,16 @@ import {
   LayoutGrid,
   List,
 } from 'lucide-react';
-import { Product, Language } from '../types';
+import { Product, Supplier, Language } from '../types';
 import { formatMoney, translations } from '../utils/formatters';
 import { deleteProduct, updateProduct } from '../services/storage';
-import { syncProductToFirestore } from '../services/firebase';
 import { useAuth } from '../context/AuthContext';
 import { ProductEditModal } from '../components/ProductEditModal';
 import { ProductThumbnail } from '../components/ProductThumbnail';
 
 interface ProductsViewProps {
   products?: Product[];
+  suppliers?: Supplier[];
   currencySymbol?: string;
   lang: Language;
   onAddNew: () => void;
@@ -37,6 +37,7 @@ interface ProductsViewProps {
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products = [],
+  suppliers = [],
   currencySymbol = '৳',
   lang,
   onAddNew,
@@ -61,21 +62,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [buyPriceInput, setBuyPriceInput] = useState<string>('');
   const [isSavingBuyPrice, setIsSavingBuyPrice] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [confirmDeleteProduct, setConfirmDeleteProduct] = useState<{ id: string; name: string } | null>(null);
 
   const openBuyPriceModal = (product: Product) => {
     setEditingBuyPriceProduct(product);
     setBuyPriceInput(product.purchasePrice ? String(product.purchasePrice) : '');
   };
 
-  const handleSaveBuyPrice = async () => {
+  const handleSaveBuyPrice = () => {
     if (!editingBuyPriceProduct) return;
     const priceNum = Math.max(0, Number(buyPriceInput) || 0);
     setIsSavingBuyPrice(true);
     try {
-      const updated = updateProduct(editingBuyPriceProduct.id, { purchasePrice: priceNum });
-      if (updated) {
-        await syncProductToFirestore(updated).catch(() => {});
-      }
+      updateProduct(editingBuyPriceProduct.id, { purchasePrice: priceNum });
       onRefreshData?.();
       setEditingBuyPriceProduct(null);
       setToastMsg(`"${editingBuyPriceProduct.name}" এর কেনা দাম ৳${priceNum} সফলভাবে সংরক্ষিত হয়েছে!`);
@@ -141,10 +140,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   }, [products, searchTerm, statusFilter, stockFilter, categoryFilter]);
 
   const handleDelete = (id: string, name: string) => {
-    if (confirm(`আপনি কি নিশ্চিত যে "${name}" পণ্যটি মুছে ফেলতে চান?`)) {
-      deleteProduct(id);
-      onRefreshData?.();
-    }
+    setConfirmDeleteProduct({ id, name });
+  };
+
+  const confirmAndDelete = () => {
+    if (!confirmDeleteProduct) return;
+    deleteProduct(confirmDeleteProduct.id);
+    onRefreshData?.();
+    setToastMsg(`"${confirmDeleteProduct.name}" পণ্যটি মুছে ফেলা হয়েছে।`);
+    setTimeout(() => setToastMsg(null), 3500);
+    setConfirmDeleteProduct(null);
   };
 
   return (
@@ -840,10 +845,48 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       )}
 
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  পণ্য মুছে ফেলতে চান?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  "{confirmDeleteProduct.name}" পণ্যটি স্থায়ীভাবে তালিকা থেকে মুছে ফেলা হবে।
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteProduct(null)}
+                className="flex-1 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                onClick={confirmAndDelete}
+                className="flex-1 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                হ্যাঁ, মুছে ফেলুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Quick Product Edit Modal */}
       <ProductEditModal
         isOpen={Boolean(editingModalProduct)}
         product={editingModalProduct}
+        suppliers={suppliers}
         currencySymbol={currencySymbol}
         lang={lang}
         onClose={() => setEditingModalProduct(null)}

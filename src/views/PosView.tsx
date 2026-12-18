@@ -75,6 +75,17 @@ export const PosView: React.FC<PosViewProps> = ({
   const [newCustPhone, setNewCustPhone] = useState('');
   const [newCustAddress, setNewCustAddress] = useState('');
 
+  // Inline feedback & clear confirmation
+  const [stockToast, setStockToast] = useState<string | null>(null);
+  const [confirmClearCart, setConfirmClearCart] = useState(false);
+
+  const showStockToast = (msg: string) => {
+    setStockToast(msg);
+    setTimeout(() => {
+      setStockToast((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  };
+
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   // Auto-validate cart against remote stock changes from other mobile devices
@@ -155,15 +166,20 @@ export const PosView: React.FC<PosViewProps> = ({
   // Add to cart
   const addToCart = (product: Product) => {
     if ((product.currentStock || 0) <= 0) {
-      alert('দুঃখিত, এই পণ্যটির পর্যাপ্ত স্টক নেই!');
+      showStockToast('দুঃখিত, এই পণ্যটির পর্যাপ্ত স্টক নেই!');
+      return;
+    }
+
+    const existing = cart.find((item) => item.productId === product.id);
+    if (existing && existing.qty + 1 > product.currentStock) {
+      showStockToast('স্টকের চেয়ে বেশি পণ্য কার্টে যোগ করা সম্ভব নয়!');
       return;
     }
 
     setCart((prev) => {
-      const existing = prev.find((item) => item.productId === product.id);
-      if (existing) {
-        if (existing.qty + 1 > product.currentStock) {
-          alert('স্টকের চেয়ে বেশি পণ্য কার্টে যোগ করা সম্ভব নয়!');
+      const prevItem = prev.find((item) => item.productId === product.id);
+      if (prevItem) {
+        if (prevItem.qty + 1 > product.currentStock) {
           return prev;
         }
         return prev.map((item) =>
@@ -197,6 +213,11 @@ export const PosView: React.FC<PosViewProps> = ({
   const updateQty = (productId: string, delta: number) => {
     const product = products.find((p) => p.id === productId);
     const maxStock = product ? product.currentStock : 999;
+    const currentItem = cart.find((item) => item.productId === productId);
+    if (currentItem && currentItem.qty + delta > maxStock) {
+      showStockToast(`সর্বোচ্চ স্টক উপলব্ধ: ${maxStock}`);
+      return;
+    }
 
     setCart((prev) => {
       return prev
@@ -205,7 +226,6 @@ export const PosView: React.FC<PosViewProps> = ({
             const nextQty = item.qty + delta;
             if (nextQty <= 0) return null;
             if (nextQty > maxStock) {
-              alert(`সর্বোচ্চ স্টক উপলব্ধ: ${maxStock}`);
               return item;
             }
             return {
@@ -226,10 +246,7 @@ export const PosView: React.FC<PosViewProps> = ({
 
   const clearCart = () => {
     if (cart.length === 0) return;
-    if (confirm('আপনি কি নিশ্চিত যে কার্টের সব পণ্য মুছে ফেলতে চান?')) {
-      setCart([]);
-      setInvoiceDiscount(0);
-    }
+    setConfirmClearCart(true);
   };
 
   // Totals calculations
@@ -250,7 +267,7 @@ export const PosView: React.FC<PosViewProps> = ({
 
   // Complete Sale
   const handleConfirmSale = () => {
-    const paid = Number(paidAmountInput) || 0;
+    const paid = Math.max(0, Number(paidAmountInput) || 0);
     const due = Math.max(0, grandTotal - paid);
     const change = Math.max(0, paid - grandTotal);
 
@@ -270,7 +287,8 @@ export const PosView: React.FC<PosViewProps> = ({
       (sum, it) => sum + (it.purchasePrice || 0) * it.qty,
       0
     );
-    const profit = Math.round(grandTotal - totalCost);
+    const netRevenue = Math.max(0, subtotal - invoiceDiscount);
+    const profit = Math.round(netRevenue - totalCost);
 
     const effectiveSellerName = sellerName || 'ক্যাশিয়ার';
     const effectiveSellerId = currentUser?.uid || userProfile?.uid || undefined;
@@ -370,9 +388,9 @@ export const PosView: React.FC<PosViewProps> = ({
   }
 
   return (
-    <div className="h-[calc(100vh-5rem)] flex flex-col lg:flex-row gap-4">
+    <div className="flex-1 min-h-0 h-full flex flex-col lg:flex-row gap-3.5 lg:gap-4 overflow-y-auto lg:overflow-hidden">
       {/* LEFT: Product Catalog & Scanner */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+      <div className="flex-1 flex flex-col min-w-0 h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs overflow-hidden">
         {/* Search Bar with Barcode Scanner Indicator */}
         <div className="flex items-center gap-2 mb-3">
           <div className="relative flex-1">
@@ -572,9 +590,9 @@ export const PosView: React.FC<PosViewProps> = ({
       </div>
 
       {/* RIGHT: Live POS Cart & Checkout Panel */}
-      <div className="w-full lg:w-96 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm shrink-0">
+      <div className="w-full lg:w-96 flex flex-col h-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-sm shrink-0 overflow-hidden">
         {/* Active Cashier Row */}
-        <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-emerald-50/60 dark:bg-emerald-950/30 flex items-center justify-between text-xs rounded-t-2xl">
+        <div className="px-3.5 py-2 border-b border-emerald-900/20 dark:border-emerald-950/40 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between text-xs rounded-t-2xl">
           <div className="flex items-center gap-1.5 min-w-0">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span className="text-slate-500 dark:text-slate-400">বিক্রেতা:</span>
@@ -722,25 +740,53 @@ export const PosView: React.FC<PosViewProps> = ({
             </span>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={clearCart}
-              disabled={cart.length === 0}
-              className="py-2.5 px-3 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
-            >
-              মুছে ফেলুন
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenCheckout}
-              disabled={cart.length === 0}
-              className="flex-1 py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-800/20 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
-            >
-              <span>পেমেন্ট ও বিক্রয় সম্পন্ন করুন</span>
-            </button>
-          </div>
+          {/* Inline Clear Cart Confirmation */}
+          {confirmClearCart ? (
+            <div className="p-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl space-y-2">
+              <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300 text-center">
+                কার্টের সব পণ্য মুছে ফেলতে চান?
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearCart(false)}
+                  className="flex-1 py-1.5 text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer"
+                >
+                  না
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCart([]);
+                    setInvoiceDiscount(0);
+                    setConfirmClearCart(false);
+                  }}
+                  className="flex-1 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg cursor-pointer"
+                >
+                  হ্যাঁ, মুছুন
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={clearCart}
+                disabled={cart.length === 0}
+                className="py-2.5 px-3 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+              >
+                মুছে ফেলুন
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenCheckout}
+                disabled={cart.length === 0}
+                className="flex-1 py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-800/20 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
+              >
+                <span>পেমেন্ট ও বিক্রয় সম্পন্ন করুন</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -782,9 +828,9 @@ export const PosView: React.FC<PosViewProps> = ({
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'cash', label: 'নগদ (Cash)', icon: Banknote },
+                  { id: 'cash', label: 'ক্যাশ (Cash)', icon: Banknote },
                   { id: 'bkash', label: 'বিকাশ', icon: Smartphone },
-                  { id: 'nagad', label: 'নগদ', icon: Smartphone },
+                  { id: 'nagad', label: 'নগদ (Nagad)', icon: Smartphone },
                   { id: 'rocket', label: 'রকেট', icon: Smartphone },
                   { id: 'bank', label: 'ব্যাংক', icon: CreditCard },
                   { id: 'card', label: 'কার্ড', icon: CreditCard },
@@ -817,16 +863,20 @@ export const PosView: React.FC<PosViewProps> = ({
               </label>
               <input
                 type="number"
+                min="0"
                 step="0.01"
                 value={paidAmountInput}
-                onChange={(e) => setPaidAmountInput(e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '' || Number(raw) >= 0) setPaidAmountInput(raw);
+                }}
                 className="w-full text-base font-bold px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums dark:text-slate-100"
               />
             </div>
 
             {/* Due & Change Calculation Box */}
             {(() => {
-              const paid = Number(paidAmountInput) || 0;
+              const paid = Math.max(0, Number(paidAmountInput) || 0);
               const due = Math.max(0, grandTotal - paid);
               const change = Math.max(0, paid - grandTotal);
               return (
@@ -943,6 +993,14 @@ export const PosView: React.FC<PosViewProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Stock Feedback Toast */}
+      {stockToast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-rose-700 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{stockToast}</span>
         </div>
       )}
     </div>

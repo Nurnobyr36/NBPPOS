@@ -47,7 +47,7 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
   const [name, setName] = useState('');
   const [staffCode, setStaffCode] = useState('');
   const [pin, setPin] = useState('');
-  const [role, setRole] = useState<'admin' | 'cashier' | 'seller'>('admin');
+  const [role, setRole] = useState<'admin' | 'cashier' | 'seller'>('cashier');
   const [phone, setPhone] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -55,6 +55,7 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [visiblePins, setVisiblePins] = useState<Record<string, boolean>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
   if (!isOpen) return null;
 
@@ -117,13 +118,15 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
         phone: phone.trim(),
       });
 
-      setSuccessMsg(`স্টাফ আইডি "${staffCode.trim().toUpperCase()}" সফলভাবে তৈরি করা হয়েছে!`);
+      const createdCode = staffCode.trim().toUpperCase();
+      const createdPin = pin.trim();
+      setSuccessMsg(`স্টাফ আইডি "${createdCode}" সফলভাবে তৈরি হয়েছে! লগইন পিন: ${createdPin} (নিরাপদ স্থানে সংরক্ষণ করুন)`);
       setName('');
       setStaffCode('');
       setPin('');
       setPhone('');
-      setRole('admin');
-      setTimeout(() => setSuccessMsg(null), 4000);
+      setRole('cashier');
+      setTimeout(() => setSuccessMsg(null), 8000);
     } catch (err: any) {
       setError(err.message || 'স্টাফ আইডি তৈরিতে সমস্যা হয়েছে!');
     } finally {
@@ -131,16 +134,16 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
     }
   };
 
-  const handleDelete = async (id: string, staffName: string) => {
-    if (!window.confirm(`আপনি কি নিশ্চিতভাবে "${staffName}"-এর স্টাফ অ্যাকাউন্ট ডিলিট করতে চান?`)) {
-      return;
-    }
+  const confirmAndDelete = async () => {
+    if (!confirmDeleteTarget) return;
     try {
-      await deleteStaffAccount(id);
-      setSuccessMsg(`স্টাফ অ্যাকাউন্ট মুছে ফেলা হয়েছে।`);
+      await deleteStaffAccount(confirmDeleteTarget.id);
+      setSuccessMsg(`স্টাফ অ্যাকাউন্ট "${confirmDeleteTarget.name}" মুছে ফেলা হয়েছে।`);
+      setConfirmDeleteTarget(null);
       setTimeout(() => setSuccessMsg(null), 3000);
     } catch (err: any) {
       setError(err.message || 'ডিলিট করতে সমস্যা হয়েছে!');
+      setConfirmDeleteTarget(null);
     }
   };
 
@@ -182,7 +185,7 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
             স্টাফ আইডি ও বিক্রয়কর্মী পরিচালনা
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            ক্যাশিয়ার ও স্টাফদের জন্য স্বতন্ত্র স্টাফ আইডি ও পিন কোড তৈরি করুন। স্টাফ আইডি দিয়ে লগইন করলে এডমিনের মতো <strong>কেনা দাম, লাভ-ক্ষতি, পণ্য ও স্টক পরিচালনাসহ সমস্ত এক্সেস</strong> থাকবে।
+            ক্যাশিয়ার ও স্টাফদের জন্য স্বতন্ত্র স্টাফ আইডি ও পিন কোড তৈরি করুন। ক্যাশিয়ার/বিক্রয়কর্মী রোলে কেনা দাম ও আর্থিক লাভ গোপন থাকবে।
           </p>
         </div>
 
@@ -217,6 +220,29 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
                 <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{successMsg}</span>
+                </div>
+              )}
+              {confirmDeleteTarget && (
+                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 rounded-xl text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3 flex-wrap">
+                  <span className="font-semibold">
+                    আপনি কি নিশ্চিতভাবে "{confirmDeleteTarget.name}"-এর স্টাফ অ্যাকাউন্ট মুছে ফেলতে চান?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteTarget(null)}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                    >
+                      বাতিল
+                    </button>
+                    <button
+                      type="button"
+                      onClick={confirmAndDelete}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                    >
+                      হ্যাঁ, মুছে ফেলুন
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -303,9 +329,9 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
                         onChange={(e) => setRole(e.target.value as any)}
                         className="w-full text-xs px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:text-slate-100"
                       >
+                        <option value="cashier">ক্যাশিয়ার (POS বিলিং, কেনা দাম গোপন)</option>
+                        <option value="seller">বিক্রয়কর্মী (বিক্রয় ও ইনভয়েস, কেনা দাম গোপন)</option>
                         <option value="admin">এডমিন (সমস্ত এক্সেস ও কেনা দাম)</option>
-                        <option value="cashier">ক্যাশিয়ার (POS বিলিং ও এডমিন এক্সেস)</option>
-                        <option value="seller">বিক্রয়কর্মী (বিক্রয় ও এডমিন এক্সেস)</option>
                       </select>
                     </div>
                   </div>
@@ -408,26 +434,34 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
 
                             <td className="py-2.5 px-3">
                               <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                                {s.role === 'admin' ? 'এডমিন (পূর্ণ এক্সেস)' : s.role === 'cashier' ? 'ক্যাশিয়ার (এডমিন এক্সেস)' : 'বিক্রয়কর্মী (এডমিন এক্সেস)'}
+                                {s.role === 'admin' ? 'এডমিন (পূর্ণ এক্সেস)' : s.role === 'cashier' ? 'ক্যাশিয়ার (POS)' : 'বিক্রয়কর্মী (Sales)'}
                               </span>
                             </td>
 
                             <td className="py-2.5 px-3 font-mono">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-bold text-slate-800 dark:text-slate-200">
-                                  {visiblePins[s.id] ? s.pin : '••••'}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => togglePinVisibility(s.id)}
-                                  className="p-1 rounded text-slate-400 hover:text-slate-600 transition-colors"
-                                >
-                                  {visiblePins[s.id] ? (
-                                    <EyeOff className="w-3 h-3" />
-                                  ) : (
-                                    <Eye className="w-3 h-3" />
-                                  )}
-                                </button>
+                                {s.pinHash && !s.pin ? (
+                                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                    •••• (সুরক্ষিত হ্যাশ)
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                                      {visiblePins[s.id] ? s.pin : '••••'}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePinVisibility(s.id)}
+                                      className="p-1 rounded text-slate-400 hover:text-slate-600 transition-colors"
+                                    >
+                                      {visiblePins[s.id] ? (
+                                        <EyeOff className="w-3 h-3" />
+                                      ) : (
+                                        <Eye className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </td>
 
@@ -452,7 +486,7 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({
                             <td className="py-2.5 px-3 text-right">
                               <button
                                 type="button"
-                                onClick={() => handleDelete(s.id, s.name)}
+                                onClick={() => setConfirmDeleteTarget({ id: s.id, name: s.name })}
                                 className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
                                 title="স্টাফ অ্যাকাউন্ট ডিলিট"
                               >

@@ -169,6 +169,7 @@ export function filterSalesByPeriod(
   const endMs = endDate.getTime();
 
   const filteredSales = sales.filter((s) => {
+    if (s.status === 'returned') return false;
     if (!s.createdAt) return false;
     const sDate = new Date(s.createdAt);
     const sMs = sDate.getTime();
@@ -198,7 +199,11 @@ export function calculateSingleSaleProfit(sale: Sale, products: Product[] = []):
     const qty = Number(it.qty) || 1;
     return sum + unitCost * qty;
   }, 0);
-  return Math.round((sale.total || 0) - totalCost);
+  const netRevenue = Math.max(
+    0,
+    (sale.subtotal ?? ((sale.total || 0) - (sale.vatTotal || 0))) - (sale.invoiceDiscount || 0)
+  );
+  return Math.round(netRevenue - totalCost);
 }
 
 export function calculateProductProfitBreakdown(

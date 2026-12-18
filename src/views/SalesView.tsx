@@ -69,9 +69,10 @@ export const SalesView: React.FC<SalesViewProps> = ({
     return matchSearch && matchStatus;
   });
 
-  const totalRevenue = (sales || []).reduce((sum, s) => sum + (s.total || 0), 0);
-  const totalPaid = (sales || []).reduce((sum, s) => sum + (s.paidAmount || 0), 0);
-  const totalDue = (sales || []).reduce((sum, s) => sum + (s.dueAmount || 0), 0);
+  const postedSales = (sales || []).filter((s) => s.status !== 'returned');
+  const totalRevenue = postedSales.reduce((sum, s) => sum + (s.total || 0), 0);
+  const totalPaid = postedSales.reduce((sum, s) => sum + (s.paidAmount || 0), 0);
+  const totalDue = postedSales.reduce((sum, s) => sum + (s.dueAmount || 0), 0);
 
   // Handle Save Edited Sale
   const handleSaveEdit = (updated: Sale) => {
@@ -152,7 +153,7 @@ export const SalesView: React.FC<SalesViewProps> = ({
             মোট সম্পন্ন বিক্রয়
           </span>
           <span className="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 mt-0.5 block">
-            {sales.length} টি
+            {postedSales.length} টি
           </span>
         </div>
 

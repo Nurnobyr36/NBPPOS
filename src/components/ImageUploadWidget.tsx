@@ -12,7 +12,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { uploadToImgBB, isValidImageUrl } from '../services/imgbb';
-import { getShopSettings } from '../services/storage';
+import { getShopSettings, saveShopSettings } from '../services/storage';
 import { ProductThumbnail } from './ProductThumbnail';
 
 interface ImageUploadWidgetProps {
@@ -394,7 +394,7 @@ export const ImageUploadWidget: React.FC<ImageUploadWidgetProps> = ({
                   type="text"
                   value={customKey}
                   onChange={(e) => setCustomKey(e.target.value)}
-                  placeholder="যেমন: 2d93e21ea5c490a02f69f2431aa081bb"
+                  placeholder="আপনার ImgBB API Key লিখুন"
                   className="w-full text-xs font-mono px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -422,8 +422,7 @@ export const ImageUploadWidget: React.FC<ImageUploadWidgetProps> = ({
                 type="button"
                 onClick={() => {
                   const settings = getShopSettings();
-                  settings.imgbbApiKey = customKey.trim();
-                  localStorage.setItem('ssp_settings_v1', JSON.stringify(settings));
+                  saveShopSettings({ ...settings, imgbbApiKey: customKey.trim() });
                   setShowKeyModal(false);
                 }}
                 className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs"

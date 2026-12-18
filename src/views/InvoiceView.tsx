@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   Printer,
@@ -79,8 +79,10 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({
   );
   const totalSavings = itemDiscountsTotal + (Number(sale.invoiceDiscount) || 0);
 
+  const shopTitle = shopSettings.shopName || 'SmartShop POS';
+
   // Verification QR data string
-  const qrVerificationData = `NIHAD TECHNOLOGIES POS VERIFIED E-INVOICE\nInvoice: #${sale.invoiceNo}\nDate: ${new Date(sale.createdAt).toLocaleDateString()}\nShop: ${shopSettings.shopName} (${shopSettings.phone || ''})\nCustomer: ${sale.customerName || 'General Customer'}\nItems: ${(sale.items || []).length}\nTotal: ${currencySymbol} ${sale.total.toFixed(2)}\nPaid: ${currencySymbol} ${sale.paidAmount.toFixed(2)}\nDue: ${currencySymbol} ${sale.dueAmount.toFixed(2)}\nStatus: ${sale.dueAmount <= 0 ? 'PAID' : 'DUE'}`;
+  const qrVerificationData = `${shopTitle.toUpperCase()} VERIFIED E-INVOICE\nInvoice: #${sale.invoiceNo}\nDate: ${new Date(sale.createdAt).toLocaleDateString()}\nShop: ${shopTitle} (${shopSettings.phone || ''})\nCustomer: ${sale.customerName || 'General Customer'}\nItems: ${(sale.items || []).length}\nTotal: ${currencySymbol} ${sale.total.toFixed(2)}\nPaid: ${currencySymbol} ${sale.paidAmount.toFixed(2)}\nDue: ${currencySymbol} ${sale.dueAmount.toFixed(2)}\nStatus: ${sale.dueAmount <= 0 ? 'PAID' : 'DUE'}`;
 
   const handlePrint = () => {
     window.print();
@@ -159,7 +161,7 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({
 ${sale.dueAmount > 0 ? `⚠️ বাকি: ${formatMoney(sale.dueAmount, currencySymbol)}` : '🎉 সম্পূর্ণ পরিশোধিত'}
 --------------------------------
 ${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}
-নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম`;
+${shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস`;
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
@@ -168,9 +170,9 @@ ${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
     }
   };
 
-  const handleSendWhatsApp = () => {
+  const getWhatsAppUrl = () => {
     const text = `*ডিজিটাল ক্যাশ মেমো / ইনভয়েস*
-*প্রতিষ্ঠান:* ${shopSettings.shopName}
+*প্রতিষ্ঠান:* ${shopTitle}
 *ইনভয়েস:* #${sale.invoiceNo}
 *তারিখ:* ${formatDate(sale.createdAt, true)}
 *কাস্টমার:* ${sale.customerName}
@@ -185,16 +187,15 @@ ${(sale.items || []).map((it) => `• ${it.name} (${it.qty} টি) = ${formatMo
 ${sale.dueAmount > 0 ? `*বকেয়া বাকি:* ${formatMoney(sale.dueAmount, currencySymbol)}` : '*পরিশোধ স্ট্যাটাস:* সম্পূর্ণ পরিশোধিত'}
 ---------------------------
 _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}_
-*নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম*`;
+*${shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস*`;
 
     let phone = (sale.customerPhone || '').replace(/[^0-9]/g, '');
     if (phone.startsWith('01')) {
       phone = '88' + phone;
     }
-    const url = phone
+    return phone
       ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
       : `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
   };
 
   const isPaid = (sale.dueAmount || 0) <= 0;
@@ -438,12 +439,11 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
               </button>
 
               {/* Option 3: WhatsApp Direct Text */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowShareModal(false);
-                  handleSendWhatsApp();
-                }}
+              <a
+                href={getWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShowShareModal(false)}
                 className="w-full text-left p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 bg-slate-50/50 dark:bg-slate-800/50 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-all flex items-center justify-between group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
@@ -460,7 +460,7 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
                   </div>
                 </div>
                 <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-              </button>
+              </a>
 
               {/* Option 4: Copy Text Summary */}
               <button
@@ -945,7 +945,7 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
                   {shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}
                 </p>
                 <p className="text-[10px] text-slate-400 font-medium">
-                  নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম
+                  {shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস
                 </p>
               </div>
             </div>
@@ -1119,7 +1119,7 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
                 {shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}
               </p>
               <p className="text-[10px] text-slate-500 text-center font-medium">
-                নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম
+                {shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস
               </p>
             </div>
             </div>
@@ -1196,7 +1196,7 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
                 {shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}
               </p>
               <p className="text-[8px] text-slate-500 text-center">
-                নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম
+                {shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস
               </p>
             </div>
             </div>
@@ -1431,7 +1431,7 @@ _${shopSettings.invoiceFooter || 'আমাদের কাছ থেকে প�
                 {shopSettings.invoiceFooter || 'আমাদের কাছ থেকে পণ্য ক্রয় করার জন্য ধন্যবাদ,আবার আসবে।'}
               </p>
               <p className="text-[10px] text-slate-400 font-medium">
-                নিহাদ টেকনোলজিস POS • সিকিউর ডিজিটাল ইনভয়েসিং সিস্টেম
+                {shopTitle} • ডিজিটাল ক্যাশ মেমো / ইনভয়েস
               </p>
             </div>
             </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Settings,
   Save,
@@ -29,7 +29,6 @@ import {
   getSuppliers,
 } from '../services/storage';
 import { clearAllFirestoreMockData } from '../services/firebase';
-import { DEFAULT_IMGBB_KEY } from '../services/imgbb';
 import { ImageUploadWidget } from '../components/ImageUploadWidget';
 import { useAuth } from '../context/AuthContext';
 
@@ -48,7 +47,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetDemo,
   onOpenStaffManagement,
 }) => {
-  const { canManageStaff, staffAccounts, currentUser, userProfile } = useAuth();
+  const { canManageStaff, isSuperAdmin, staffAccounts } = useAuth();
   const [shopName, setShopName] = useState(settings.shopName || '');
   const [tagline, setTagline] = useState(settings.tagline || '');
   const [ownerName, setOwnerName] = useState(settings.ownerName || '');
@@ -62,6 +61,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [imgbbApiKey, setImgbbApiKey] = useState(settings.imgbbApiKey || '');
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    setShopName(settings.shopName || '');
+    setTagline(settings.tagline || '');
+    setOwnerName(settings.ownerName || '');
+    setPhone(settings.phone || '');
+    setEmail(settings.email || '');
+    setAddress(settings.address || '');
+    setCurrencySymbol(settings.currencySymbol || '৳');
+    setDefaultVatRate(settings.defaultVatRate || 0);
+    setInvoiceFooter(settings.invoiceFooter || '');
+    setLogoUrl(settings.logoUrl || '');
+    setImgbbApiKey(settings.imgbbApiKey || '');
+  }, [settings]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,30 +121,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const [clearedMockSuccess, setClearedMockSuccess] = useState(false);
+  const [pendingDangerAction, setPendingDangerAction] = useState<'clear' | 'reset' | null>(null);
 
-  const handleClearAllMockData = async () => {
-    if (
-      confirm(
-        'সতর্কতা: আপনি কি নিশ্চিত যে সমস্ত মক/টেস্ট ডাটা সম্পূর্ণ মুছে ফেলতে চান? এটি লোকালস্টোরেজ এবং ফায়ারবেস ক্লাউড ডাটাবেস উভয় স্থান থেকেই সমস্ত মক ডাটা মুছে ফেলবে।'
-      )
-    ) {
+  const executeDangerAction = async () => {
+    if (!isSuperAdmin) return;
+    if (pendingDangerAction === 'clear') {
       clearAllData();
       await clearAllFirestoreMockData();
       onResetDemo();
       setClearedMockSuccess(true);
       setTimeout(() => setClearedMockSuccess(false), 4000);
-    }
-  };
-
-  const handleReset = () => {
-    if (
-      confirm(
-        'আপনি কি নিশ্চিত যে ডেমো ডেটা রিসেট করতে চান? আপনার বর্তমান টেস্ট ডাটা পূর্বাবস্থায় ফিরে আসবে।'
-      )
-    ) {
+    } else if (pendingDangerAction === 'reset') {
       resetToDemoData();
       onResetDemo();
     }
+    setPendingDangerAction(null);
   };
 
   return (
@@ -284,7 +288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </h3>
             <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3" />
-              {imgbbApiKey.trim() ? 'কাস্টম API সক্রিয়' : 'ডিফল্ট ফ্রি API সক্রিয়'}
+              {imgbbApiKey.trim() ? 'কাস্টম API সক্রিয়' : 'লোকাল কম্প্রেশন মোড'}
             </span>
           </div>
 
@@ -300,7 +304,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={imgbbApiKey}
               onChange={(e) => setImgbbApiKey(e.target.value)}
-              placeholder={`ডিফল্ট কী: ${DEFAULT_IMGBB_KEY}`}
+              placeholder="আপনার ImgBB API Key লিখুন"
               className="w-full text-xs font-mono px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:text-slate-100"
             />
           </div>
@@ -391,25 +395,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span>সম্পূর্ণ ডেটা ব্যাকআপ ডাউনলোড (JSON)</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleClearAllMockData}
-              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-              title="সকল মক ডাটা মুছে নতুনভাবে শুরু করুন"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>সমস্ত মক ডাটা চিরতরে মুছুন</span>
-            </button>
+            {isSuperAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPendingDangerAction('clear')}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  title="সকল মক ডাটা মুছে নতুনভাবে শুরু করুন"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>সমস্ত মক ডাটা চিরতরে মুছুন</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleReset}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>ডেমো ডাটা পুনঃস্থাপন</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingDangerAction('reset')}
+                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>ডেমো ডাটা পুনঃস্থাপন</span>
+                </button>
+              </>
+            )}
           </div>
+
+          {pendingDangerAction && isSuperAdmin && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-2.5">
+              <p className="font-semibold leading-relaxed">
+                {pendingDangerAction === 'clear'
+                  ? 'সতর্কতা: আপনি কি নিশ্চিত যে সমস্ত ডাটা লোকালস্টোরেজ ও ক্লাউড ডাটাবেস উভয় স্থান থেকে চিরতরে মুছে ফেলতে চান?'
+                  : 'আপনি কি নিশ্চিত যে ডেমো ডেটা পুনরায় লোড করতে চান? আপনার বর্তমান টেস্ট ডাটা প্রতিস্থাপিত হবে।'}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingDangerAction(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="button"
+                  onClick={executeDangerAction}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                >
+                  হ্যাঁ, নিশ্চিত করুন
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Submit */}

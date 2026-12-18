@@ -3,8 +3,8 @@
  * Automatically compresses images before upload for speed and quota safety.
  */
 
-// Default free public key for quick setup (users can change this in settings or in the widget)
-export const DEFAULT_IMGBB_KEY = '2d93e21ea5c490a02f69f2431aa081bb';
+// Read optional ImgBB key from environment; users can configure their own key in Settings
+export const DEFAULT_IMGBB_KEY = (import.meta.env?.VITE_IMGBB_API_KEY as string | undefined) || '';
 
 export interface ImgBBUploadResponse {
   success: boolean;
@@ -91,10 +91,20 @@ export async function uploadToImgBB(
   customApiKey?: string,
   onProgress?: (percent: number) => void
 ): Promise<ImgBBUploadResponse> {
-  const apiKey = (customApiKey && customApiKey.trim()) || DEFAULT_IMGBB_KEY;
+  const apiKey = (customApiKey && customApiKey.trim()) || DEFAULT_IMGBB_KEY.trim();
 
   try {
     if (onProgress) onProgress(15);
+
+    if (!apiKey) {
+      const compactUrl = await compressImageToDataUrl(file, 360, 360, 0.65);
+      if (onProgress) onProgress(100);
+      return {
+        success: true,
+        url: compactUrl,
+        error: 'ImgBB API Key সেট করা নেই — ছবিটি সংকুচিত লোকাল ফরম্যাটে যুক্ত হয়েছে। ক্লাউড লিংকের জন্য সেটিংসে ফ্রি ImgBB API Key দিন।',
+      };
+    }
 
     // 1. Pre-compress image client-side to max 800x800 jpeg (~40-80KB)
     let uploadBlob: Blob = file;

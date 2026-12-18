@@ -87,15 +87,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setIsProfitModalOpen(true);
   };
 
-  // Calculations
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todaySales = sales.filter((s) => s.createdAt.startsWith(todayStr));
+  const toLocalDateKey = (input: Date | string): string => {
+    const d = typeof input === 'string' ? new Date(input) : input;
+    if (isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  // Calculations (exclude returned sales)
+  const activeSales = useMemo(() => sales.filter((s) => s.status !== 'returned'), [sales]);
+  const todayStr = toLocalDateKey(new Date());
+  const todaySales = activeSales.filter((s) => toLocalDateKey(s.createdAt) === todayStr);
   const todaySalesAmount = todaySales.reduce((sum, s) => sum + (s.total || 0), 0);
-  const totalSalesAmount = sales.reduce((sum, s) => sum + (s.total || 0), 0);
+  const totalSalesAmount = activeSales.reduce((sum, s) => sum + (s.total || 0), 0);
   const totalDueAmount = customers.reduce((sum, c) => sum + (c.currentDue || 0), 0);
 
-  // Profit calculation helper for each sale
+  // Profit calculation helper for each sale (excludes VAT)
   const getSaleProfit = (s: Sale): number => {
+    if (s.status === 'returned') return 0;
     if (typeof s.profit === 'number' && !isNaN(s.profit)) {
       return s.profit;
     }
@@ -111,12 +122,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
       return sum + (Number(cost) || 0) * (Number(it.qty) || 1);
     }, 0);
-    return Math.round((s.total || 0) - totalCost);
+    return Math.round((s.total || 0) - (s.vatTotal || 0) - totalCost);
   };
 
   // Today's total profit and overall profit
   const todayProfit = todaySales.reduce((sum, s) => sum + getSaleProfit(s), 0);
-  const totalProfit = sales.reduce((sum, s) => sum + getSaleProfit(s), 0);
+  const totalProfit = activeSales.reduce((sum, s) => sum + getSaleProfit(s), 0);
   const todayProfitMargin = todaySalesAmount > 0
     ? Math.round((todayProfit / todaySalesAmount) * 100)
     : 0;
@@ -141,11 +152,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   for (let i = 6; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = toLocalDateKey(d);
     const dayName = d.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', {
       weekday: 'short',
     });
-    const daySalesList = sales.filter((s) => s.createdAt.startsWith(dateStr));
+    const daySalesList = activeSales.filter((s) => toLocalDateKey(s.createdAt) === dateStr);
     const amount = daySalesList.reduce((sum, s) => sum + (s.total || 0), 0);
     const profit = daySalesList.reduce((sum, s) => sum + getSaleProfit(s), 0);
     days.push({ label: dayName, dateStr, amount, profit });
@@ -179,7 +190,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('product-form')}
+            onClick={() => onNavigate('product-new')}
             className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <PlusCircle className="w-4 h-4 text-emerald-600" />
@@ -251,7 +262,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {formatMoney(totalSalesAmount, currencySymbol)}
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            মোট বিক্রয় সংখ্যা: {sales.length}
+            মোট বিক্রয় সংখ্যা: {activeSales.length}
           </p>
         </div>
 

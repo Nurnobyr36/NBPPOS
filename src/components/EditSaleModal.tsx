@@ -35,16 +35,15 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   onSave,
 }) => {
   const { canViewBuyPrice } = useAuth();
-  if (!isOpen) return null;
 
-  // Form State initialized from current sale
+  // Form State initialized from current sale (all hooks must remain unconditional)
   const [invoiceNo, setInvoiceNo] = useState(sale.invoiceNo);
   const [createdAt, setCreatedAt] = useState(() => {
     try {
       const d = new Date(sale.createdAt || Date.now());
-      // Format as YYYY-MM-DDTHH:mm for datetime-local input
+      const valid = isNaN(d.getTime()) ? new Date() : d;
       const pad = (n: number) => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      return `${valid.getFullYear()}-${pad(valid.getMonth() + 1)}-${pad(valid.getDate())}T${pad(valid.getHours())}:${pad(valid.getMinutes())}`;
     } catch {
       return new Date().toISOString().slice(0, 16);
     }
@@ -62,14 +61,15 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   );
 
   // Financials
-  const [invoiceDiscount, setInvoiceDiscount] = useState<number>(sale.invoiceDiscount || 0);
-  const [paidAmount, setPaidAmount] = useState<number>(sale.paidAmount || 0);
+  const [invoiceDiscount, setInvoiceDiscount] = useState<number>(Math.max(0, sale.invoiceDiscount || 0));
+  const [paidAmount, setPaidAmount] = useState<number>(Math.max(0, sale.paidAmount || 0));
   const [paymentMethod, setPaymentMethod] = useState<
     'cash' | 'bkash' | 'nagad' | 'rocket' | 'bank' | 'card'
   >(sale.payments?.[0]?.method || 'cash');
 
   // Selected product to quickly add to invoice
   const [selectedProductId, setSelectedProductId] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Handle Customer Selection
   const handleCustomerChange = (cId: string) => {
@@ -145,9 +145,10 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   // Remove Item
   const handleRemoveItem = (index: number) => {
     if (items.length <= 1) {
-      alert('ইনভয়েসে অন্তত একটি পণ্য থাকা আবশ্যক!');
+      setFormError('ইনভয়েসে অন্তত একটি পণ্য থাকা আবশ্যক!');
       return;
     }
+    setFormError(null);
     setItems(items.filter((_, i) => i !== index));
   };
 
@@ -159,7 +160,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   const vatTotal = useMemo(() => {
     return items.reduce((sum, it) => {
       const rate = it.vatRate || 0;
-      const taxable = (it.lineTotal || 0);
+      const taxable = it.lineTotal || 0;
       return sum + (taxable * rate) / 100;
     }, 0);
   }, [items]);
@@ -181,20 +182,32 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
       const cost = it.purchasePrice || 0;
       return sum + cost * it.qty;
     }, 0);
-    return Math.round(total - totalCost);
-  }, [items, total]);
+    const netRevenue = Math.max(0, subtotal - invoiceDiscount);
+    return Math.round(netRevenue - totalCost);
+  }, [items, subtotal, invoiceDiscount]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (items.length === 0) {
-      alert('অন্তত একটি পণ্য থাকতে হবে!');
+      setFormError('অন্তত একটি পণ্য থাকতে হবে!');
       return;
     }
+
+    const parsedDate = new Date(createdAt);
+    const createdIso = isNaN(parsedDate.getTime())
+      ? sale.createdAt || new Date().toISOString()
+      : parsedDate.toISOString();
+
+    const safeDiscount = Math.max(0, Number(invoiceDiscount) || 0);
+    const safePaid = Math.max(0, Number(paidAmount) || 0);
 
     const updatedSale: Sale = {
       ...sale,
       invoiceNo,
-      createdAt: new Date(createdAt).toISOString(),
+      createdAt: createdIso,
       customerId: selectedCustomerId || undefined,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim() || undefined,
@@ -202,17 +215,17 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
       status,
       items,
       subtotal,
-      invoiceDiscount,
+      invoiceDiscount: safeDiscount,
       vatTotal,
       total,
-      paidAmount,
-      dueAmount,
-      changeAmount,
+      paidAmount: safePaid,
+      dueAmount: Math.max(0, total - safePaid),
+      changeAmount: Math.max(0, safePaid - total),
       profit: estimatedProfit,
       payments: [
         {
           method: paymentMethod,
-          amount: paidAmount > total ? total : paidAmount,
+          amount: safePaid > total ? total : safePaid,
         },
       ],
       notes: notes.trim(),
@@ -254,6 +267,12 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
 
         {/* Modal Body */}
         <form onSubmit={handleSubmit} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+          {formError && (
+            <div className="p-2.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
           {/* Row 1: Invoice Details & Customer */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700">
             <div>
@@ -446,9 +465,9 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                   onChange={(e) => setPaymentMethod(e.target.value as any)}
                   className="w-full text-xs font-semibold px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:text-slate-100"
                 >
-                  <option value="cash">ক্যাশ (নগদ টাকা)</option>
+                  <option value="cash">ক্যাশ টাকা (Cash)</option>
                   <option value="bkash">বিকাশ (bKash)</option>
-                  <option value="nagad">নগদ (Nagad)</option>
+                  <option value="nagad">নগদ মোবাইল (Nagad)</option>
                   <option value="rocket">রকেট (Rocket)</option>
                   <option value="card">ব্যাংক কার্ড (Card)</option>
                   <option value="bank">ব্যাংক ট্রান্সফার (Bank)</option>
@@ -495,7 +514,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                   min="0"
                   step="0.5"
                   value={invoiceDiscount}
-                  onChange={(e) => setInvoiceDiscount(Number(e.target.value))}
+                  onChange={(e) => setInvoiceDiscount(Math.max(0, Number(e.target.value) || 0))}
                   className="w-24 text-right text-xs font-bold py-1 px-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 tabular-nums dark:text-slate-100"
                 />
               </div>
@@ -522,7 +541,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                   step="0.5"
                   required
                   value={paidAmount}
-                  onChange={(e) => setPaidAmount(Number(e.target.value))}
+                  onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value) || 0))}
                   className="w-28 text-right text-xs font-black py-1 px-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 tabular-nums"
                 />
               </div>

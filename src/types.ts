@@ -106,7 +106,9 @@ export interface StaffAccount {
   id: string; // Document ID
   staffCode: string; // e.g. STF-101 or cashier username
   name: string;
-  pin: string; // 4-6 digit numeric pin or password
+  pin?: string; // Legacy plaintext field (migrated automatically to pinHash + pinSalt)
+  pinHash?: string; // SHA-256 salted hash of the PIN
+  pinSalt?: string; // Per-staff random salt
   role: 'admin' | 'cashier' | 'seller';
   phone?: string;
   status: 'active' | 'suspended';

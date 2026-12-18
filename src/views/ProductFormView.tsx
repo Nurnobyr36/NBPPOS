@@ -15,7 +15,6 @@ import {
 import { Product, Supplier, Language } from '../types';
 import { generateSku, generateBarcode, formatMoney, translations } from '../utils/formatters';
 import { addProduct, updateProduct } from '../services/storage';
-import { syncProductToFirestore } from '../services/firebase';
 import { ImageUploadWidget } from '../components/ImageUploadWidget';
 import { useAuth } from '../context/AuthContext';
 
@@ -215,12 +214,6 @@ export const ProductFormView: React.FC<ProductFormViewProps> = ({
       }
 
       if (result) {
-        // Ensure immediate write to Firestore backend
-        try {
-          await syncProductToFirestore(result);
-        } catch (syncErr) {
-          console.warn('Direct firestore product sync notice:', syncErr);
-        }
         onSaved(result);
       } else {
         setErrorMessage('পণ্য সংরক্ষণ করতে সমস্যা হয়েছে। পুনরায় চেষ্টা করুন।');

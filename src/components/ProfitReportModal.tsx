@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Product, Sale } from '../types';
 import { formatMoney } from '../utils/formatters';
+import { getShopSettings } from '../services/storage';
 import { ProductThumbnail } from './ProductThumbnail';
 import {
   ProfitPeriod,
@@ -39,6 +40,7 @@ export interface ProfitReportModalProps {
   products: Product[];
   initialPeriod?: ProfitPeriod;
   currencySymbol?: string;
+  shopName?: string;
   onViewInvoice?: (sale: Sale) => void;
   onNavigateToPos?: () => void;
 }
@@ -58,6 +60,7 @@ export const ProfitReportModal: React.FC<ProfitReportModalProps> = ({
   products = [],
   initialPeriod = 'today',
   currencySymbol = '৳',
+  shopName,
   onViewInvoice,
   onNavigateToPos,
 }) => {
@@ -142,6 +145,8 @@ export const ProfitReportModal: React.FC<ProfitReportModalProps> = ({
   const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const lastMonthLabel = getBengaliMonthYear(prevMonthDate);
 
+  const activeShopName = shopName || getShopSettings().shopName || 'SmartShop POS';
+
   const handleCopySummary = () => {
     const lines = [
       `📊 ${periodSummary.label} (${periodSummary.dateRangeText})`,
@@ -159,7 +164,7 @@ export const ProfitReportModal: React.FC<ProfitReportModalProps> = ({
           `${idx + 1}. ${p.productName} — বিক্রি: ${p.totalQty} ${p.unit || 'টি'} | লাভ: ${formatMoney(p.totalProfit, currencySymbol)} (${p.marginPercent}%)`
       ),
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `নিহাদ বিজনেস পয়েন্ট • POS ডিজিটাল হিসাব`,
+      `${activeShopName} • POS ডিজিটাল হিসাব`,
     ];
     navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
